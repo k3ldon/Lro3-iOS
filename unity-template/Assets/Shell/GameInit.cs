@@ -9,6 +9,7 @@ namespace Ro3Ios.Shell
         private static void Boot()
         {
             RemoteLogger.Init();
+            Ro3Startup.ConfigureEnginePaths();
 
             // Direct game launch: if local game files are already present and verified in Documents,
             // start the game immediately without showing the updater screen or waiting for buttons.

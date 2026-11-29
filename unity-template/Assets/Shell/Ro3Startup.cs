@@ -12,11 +12,74 @@ namespace Ro3Ios.Shell
         private const string StartupBundleName = "startup_bundle";
         private const string LauncherPrefabPath = "Assets/Scenes/Prefabs/Launcher.prefab";
 
-        public static string VfsRoot => Path.Combine(Paths.StreamingAssets(), "VFS");
+        public static string VfsRoot
+        {
+            get
+            {
+                string p1 = Path.Combine(Application.persistentDataPath, "ro3_Data", "StreamingAssets", "VFS");
+                if (Directory.Exists(p1) && File.Exists(Path.Combine(p1, "assetmeta.data"))) return p1;
+
+                string p2 = Path.Combine(Application.persistentDataPath, "StreamingAssets", "VFS");
+                if (Directory.Exists(p2) && File.Exists(Path.Combine(p2, "assetmeta.data"))) return p2;
+
+                string p3 = Path.Combine(Paths.StreamingAssets(), "VFS");
+                if (Directory.Exists(p3)) return p3;
+
+                return Path.Combine(Application.streamingAssetsPath, "VFS");
+            }
+        }
 
         public void Awake()
         {
+            ConfigureEnginePaths();
             StartLauncher();
+        }
+
+        public static void ConfigureEnginePaths()
+        {
+            string vfs = VfsRoot;
+            Debug.Log("[Ro3Startup] Configuring game VFS root to: " + vfs);
+            try
+            {
+                var runtimeConstType = Type.GetType("HappyEngine.Runtime.NewRuntimeSystem.RuntimeConst, HappyEngine.Resource")
+                                    ?? Type.GetType("HappyEngine.Runtime.NewRuntimeSystem.RuntimeConst");
+                if (runtimeConstType != null)
+                {
+                    var setRecovery = runtimeConstType.GetMethod("SetRecoveryVFSPath", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    setRecovery?.Invoke(null, new object[] { vfs });
+                    var vfsProp = runtimeConstType.GetProperty("VFSPath", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    Debug.Log("[Ro3Startup] RuntimeConst.VFSPath successfully set to: " + vfsProp?.GetValue(null));
+                }
+                else
+                {
+                    Debug.LogWarning("[Ro3Startup] RuntimeConst type not found");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[Ro3Startup] SetRecoveryVFSPath error: " + ex);
+            }
+
+            try
+            {
+                var appConstType = Type.GetType("HappyEngine.AppConst, HappyEngine.Resource")
+                                ?? Type.GetType("HappyEngine.AppConst");
+                if (appConstType != null)
+                {
+                    string streaming = Paths.StreamingAssets();
+                    var fStream = appConstType.GetField("StreamAssetsPath", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    fStream?.SetValue(null, streaming);
+                    var fAb = appConstType.GetField("StreamABPath", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    fAb?.SetValue(null, Path.Combine(streaming, "abs"));
+                    var fPersist = appConstType.GetField("persistentPath", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                    fPersist?.SetValue(null, Application.persistentDataPath);
+                    Debug.Log("[Ro3Startup] AppConst paths successfully redirected to Documents");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[Ro3Startup] Redirect AppConst error: " + ex);
+            }
         }
 
         private void StartLauncher()
