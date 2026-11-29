@@ -9,6 +9,28 @@ namespace Ro3Ios.Shell
         private static void Boot()
         {
             RemoteLogger.Init();
+
+            // Direct game launch: if local game files are already present and verified in Documents,
+            // start the game immediately without showing the updater screen or waiting for buttons.
+            try
+            {
+                string statePath = System.IO.Path.Combine(Application.persistentDataPath, ".ro3patch", "state.json");
+                if (System.IO.File.Exists(statePath))
+                {
+                    string json = System.IO.File.ReadAllText(statePath);
+                    if (json.Contains("\"complete\": true") || json.Contains("\"complete\":true"))
+                    {
+                        Debug.Log("[Ro3Ios.GameInit] Local game files are 100% complete and verified. Launching game directly into server!");
+                        StartGame();
+                        return;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[Ro3Ios.GameInit] State check: " + ex.Message);
+            }
+
             var updater = Type.GetType("Ro3Ios.Updater.UpdateScreen, Ro3Ios.Shell")
                        ?? Type.GetType("Ro3Ios.Updater.UpdateScreen");
             if (updater != null)

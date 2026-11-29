@@ -64,6 +64,9 @@ jobs:
           mkdir -p "build-app/LagnarokRO3.app/assets"
           cp native/launcher/assets/bg.jpg "build-app/LagnarokRO3.app/assets/"
           cp native/launcher/assets/logo-hero.png "build-app/LagnarokRO3.app/assets/"
+          if [ -d "native/launcher/assets/AppIcon.appiconset" ]; then
+            cp native/launcher/assets/AppIcon.appiconset/*.png "build-app/LagnarokRO3.app/" || true
+          fi
 
           echo "== Writing Info.plist =="
           cat << 'EOF' > "build-app/LagnarokRO3.app/Info.plist"
@@ -85,6 +88,31 @@ jobs:
               <string>33</string>
               <key>CFBundleIconName</key>
               <string>AppIcon</string>
+              <key>CFBundleIcons</key>
+              <dict>
+                  <key>CFBundlePrimaryIcon</key>
+                  <dict>
+                      <key>CFBundleIconFiles</key>
+                      <array>
+                          <string>AppIcon60x60</string>
+                      </array>
+                      <key>CFBundleIconName</key>
+                      <string>AppIcon</string>
+                  </dict>
+              </dict>
+              <key>CFBundleIcons~ipad</key>
+              <dict>
+                  <key>CFBundlePrimaryIcon</key>
+                  <dict>
+                      <key>CFBundleIconFiles</key>
+                      <array>
+                          <string>AppIcon60x60</string>
+                          <string>AppIcon76x76</string>
+                      </array>
+                      <key>CFBundleIconName</key>
+                      <string>AppIcon</string>
+                  </dict>
+              </dict>
               <key>LSRequiresIPhoneOS</key>
               <true/>
               <key>NSAppTransportSecurity</key>

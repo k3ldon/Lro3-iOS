@@ -387,6 +387,16 @@ static UnityFramework* UnityFrameworkLoad(void) {
 
     if (E2EAutoEnabled()) {
         [self runE2EAuto];
+    } else {
+        // Direct launch: enter game/server automatically without requiring button press.
+        // A brief 0.3s delay allows UIKit to establish key window presentation before UnityFramework initializes.
+        self.statusStageLabel.text = @"✦ Conectando con servidor de Midgard…";
+        [self.playButton setTitle:@"⚔️  INICIANDO MIDGARD…" forState:UIControlStateNormal];
+        self.playButton.backgroundColor = [UIColor colorWithRed:16/255.0 green:185/255.0 blue:129/255.0 alpha:1.0];
+
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self handlePlayTapped];
+        });
     }
 
     return YES;
@@ -669,9 +679,13 @@ static UnityFramework* UnityFrameworkLoad(void) {
 #pragma mark - Game Launch Handler
 
 - (void)handlePlayTapped {
+    if (self.ufw && [self.ufw appController]) {
+        return;
+    }
+
     [self.hapticFeedback impactOccurred];
 
-    NSLog(@"[Ro3Ios] Tapped JUGAR! Handing over to UnityFramework window...");
+    NSLog(@"[Ro3Ios] Entering game world! Handing over to UnityFramework window...");
     UINotificationFeedbackGenerator *successHaptic = [[UINotificationFeedbackGenerator alloc] init];
     [successHaptic notificationOccurred:UINotificationFeedbackTypeSuccess];
 

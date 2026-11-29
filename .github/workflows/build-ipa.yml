@@ -152,6 +152,12 @@ jobs:
           EOF
           cp UnityFramework/PrivacyInfo.xcprivacy .
 
+          echo "== Injected official Lro3-Cliente AppIcon into Images.xcassets =="
+          if [ -d "native/launcher/assets/AppIcon.appiconset" ]; then
+            mkdir -p Unity-iPhone/Images.xcassets/AppIcon.appiconset
+            cp -r ../native/launcher/assets/AppIcon.appiconset/* Unity-iPhone/Images.xcassets/AppIcon.appiconset/
+          fi
+
           echo "== Compiling Unity-iPhone with xcodebuild..."
           xcodebuild -project Unity-iPhone.xcodeproj \
             -scheme Unity-iPhone \
@@ -176,10 +182,13 @@ jobs:
             -Wl,-rpath,@executable_path/Frameworks \
             native/launcher/main.m native/stubs/stubs_ios.c -o "$APP_DIR/LagnarokRO3"
 
-          echo "== Injecting Launcher Assets (bg.jpg, logo-hero.png)..."
+          echo "== Injecting Launcher Assets (bg.jpg, logo-hero.png, AppIcon)..."
           mkdir -p "$APP_DIR/assets"
           cp native/launcher/assets/bg.jpg "$APP_DIR/assets/"
           cp native/launcher/assets/logo-hero.png "$APP_DIR/assets/"
+          if [ -d "native/launcher/assets/AppIcon.appiconset" ]; then
+            cp native/launcher/assets/AppIcon.appiconset/*.png "$APP_DIR/" || true
+          fi
 
           zip -r9 Lro3-iOS.ipa Payload/
           ls -lh Lro3-iOS.ipa
