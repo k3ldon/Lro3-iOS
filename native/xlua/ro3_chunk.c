@@ -1,3 +1,10 @@
+// Turns an RO3 client Lua chunk (Recovery/LuaPayload/*.lua.bytes) into stock Lua 5.4 bytecode, in a copy, so the stock
+// lua-5.4.1 VM of xLua runs it. Port of src/Ro3Emu.DataExport/LuaChunkDecoder.cs (the format is documented there):
+//   - signature 0x1E instead of ESC;
+//   - every instruction XORed with (sizecode << 16 | sizecode), opcodes permuted (OpMap: client -> stock);
+//   - every string payload chained: s[k] ^= enc[k-1] for k = n-1..1, then s[0] ^= (byte)n.
+// Hooked into luaL_loadbufferx (build-xlua.ps1 patches lauxlib.c), so the payload files, which RO3.ClientSecurity
+// checks against their RSA signatures, stay byte-for-byte the client's.
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,75 +54,61 @@ static void function(Chunk *c, int depth)
     uint64_t i, count;
     uint32_t sizecode, key;
     if (depth > 200) { c->bad = 1; return; }
-    str(c);
-    varint(c);
-    varint(c);
-    skip(c, 3);
-
+    str(c);                 // source
+    varint(c);              // linedefined
+    varint(c);              // lastlinedefined
+    skip(c, 3);             // numparams, is_vararg, maxstacksize
     sizecode = (uint32_t)varint(c);
-    key = (sizecode << 16) | (sizecode & 0xFFFF);
+    key = (sizecode << 16) | sizecode;
     if (!need(c, (size_t)sizecode * 4)) return;
-    for (i = 0; i < sizecode; i++) {
-        uint32_t inst = (uint32_t)c->d[c->p] | ((uint32_t)c->d[c->p + 1] << 8)
-                      | ((uint32_t)c->d[c->p + 2] << 16) | ((uint32_t)c->d[c->p + 3] << 24);
-        inst ^= key;
-        inst = (inst & ~0x7Fu) | (uint32_t)opmap[inst & 0x7Fu];
-        c->d[c->p]     = (unsigned char)inst;
-        c->d[c->p + 1] = (unsigned char)(inst >> 8);
-        c->d[c->p + 2] = (unsigned char)(inst >> 16);
-        c->d[c->p + 3] = (unsigned char)(inst >> 24);
-        c->p += 4;
+    for (i = 0; i < sizecode; i++, c->p += 4) {
+        uint32_t w;
+        memcpy(&w, c->d + c->p, 4);
+        w ^= key;
+        if ((w & 0x7F) > 83) { c->bad = 1; return; }
+        w = (w & ~0x7Fu) | opmap[w & 0x7F];
+        memcpy(c->d + c->p, &w, 4);
     }
-
-    count = varint(c);
-    for (i = 0; i < count; i++) {
+    count = varint(c);      // constants
+    for (i = 0; i < count && !c->bad; i++) {
         unsigned char tag;
         if (!need(c, 1)) return;
         tag = c->d[c->p++];
         switch (tag) {
-        case 0: case 1: break;
-        case 0x11: break;
-        case 3: skip(c, 8); break;
-        case 0x13: skip(c, 8); break;
-        case 4: case 0x14: str(c); break;
+        case 0x00: case 0x01: case 0x11: break;
+        case 0x03: case 0x13: skip(c, 8); break;
+        case 0x04: case 0x14: str(c); break;
         default: c->bad = 1; return;
         }
     }
-
-    count = varint(c);
-    for (i = 0; i < count; i++) skip(c, 3);
-
-    count = varint(c);
-    for (i = 0; i < count; i++) function(c, depth + 1);
-
-    count = varint(c); skip(c, (size_t)count);
-    count = varint(c); skip(c, (size_t)count * 8);
-    count = varint(c);
-    for (i = 0; i < count; i++) { str(c); varint(c); varint(c); }
-    count = varint(c);
-    for (i = 0; i < count; i++) str(c);
+    count = varint(c);      // upvalues
+    skip(c, (size_t)(3 * count));
+    count = varint(c);      // protos
+    for (i = 0; i < count && !c->bad; i++) function(c, depth + 1);
+    count = varint(c);      // lineinfo
+    skip(c, (size_t)count);
+    count = varint(c);      // abslineinfo
+    for (i = 0; i < count && !c->bad; i++) { varint(c); varint(c); }
+    count = varint(c);      // locvars
+    for (i = 0; i < count && !c->bad; i++) { str(c); varint(c); varint(c); }
+    count = varint(c);      // upvalue names
+    for (i = 0; i < count && !c->bad; i++) str(c);
 }
 
-unsigned char *ro3_decode_chunk(const unsigned char *src, size_t size, size_t *out_size)
+// Returns a malloc'ed stock copy of an RO3 chunk (the caller frees it), or NULL when buff is not one / is malformed.
+unsigned char *ro3_decode_chunk(const char *buff, size_t size)
 {
     Chunk c;
-    unsigned char *d;
-    static int opmap_ready = 0;
-
-    if (!src || size < 34 || src[0] != 0x1E || src[1] != 'L' || src[2] != 'u' || src[3] != 'a')
-        return NULL;
-
-    if (!opmap_ready) { build_opmap(); opmap_ready = 1; }
-
-    d = (unsigned char *)malloc(size);
-    if (!d) return NULL;
-    memcpy(d, src, size);
-    d[0] = 0x1B;
-
-    c.d = d; c.n = size; c.p = 34; c.bad = 0;
+    if (size < 33 || (unsigned char)buff[0] != 0x1E || (unsigned char)buff[4] != 0x54) return NULL;
+    if (opmap[1] == 0) build_opmap();
+    c.d = (unsigned char *)malloc(size);
+    if (!c.d) return NULL;
+    memcpy(c.d, buff, size);
+    c.n = size;
+    c.bad = 0;
+    c.d[0] = 0x1B;
+    c.p = 31 + 1;           // header, then the main closure's sizeupvalues
     function(&c, 0);
-
-    if (c.bad) { free(d); return NULL; }
-    *out_size = size;
-    return d;
+    if (c.bad || c.p != c.n) { free(c.d); return NULL; }
+    return c.d;
 }

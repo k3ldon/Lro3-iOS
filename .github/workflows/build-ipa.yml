@@ -103,29 +103,32 @@ jobs:
 
       - name: Build Xcode Archive with Clang / LLVM
         run: |
-          echo "== Compiling native plugins (fsni, xlua stubs, ro3_chunk) into libPlugins.a =="
+          echo "== Building real Lua 5.4.1 + xLua + ro3_chunk static library (libxlua.a) =="
+          chmod +x native/xlua/build-xlua-ios.sh
+          bash native/xlua/build-xlua-ios.sh xcode/Libraries /tmp/xlua-ios-build
+
+          echo "== Compiling native plugins (fsni_darwin + stubs_ios) into libPlugins.a =="
           ISYSROOT=$(xcrun --sdk iphoneos --show-sdk-path)
           mkdir -p native-build
           clang -c -arch arm64 -isysroot "$ISYSROOT" -miphoneos-version-min=14.0 -O3 -fPIC \
             unity-template/Assets/Plugins/iOS/fsni_darwin.c \
-            unity-template/Assets/Plugins/iOS/ro3_chunk.c \
             unity-template/Assets/Plugins/iOS/stubs_ios.c
           mv *.o native-build/
           ar rcs xcode/Libraries/libPlugins.a native-build/*.o
           echo "Created xcode/Libraries/libPlugins.a"
 
-          echo "== Patching UnityFramework other linker flags to link libPlugins.a and sqlite3 =="
+          echo "== Patching UnityFramework other linker flags to link libPlugins.a, libxlua.a, sqlite3, c++ =="
           python3 - << 'PYEOF'
           path = 'xcode/Unity-iPhone.xcodeproj/project.pbxproj'
           with open(path, 'r', encoding='utf-8') as f:
               content = f.read()
           target = '"$(OTHER_LDFLAGS_FRAMEWORK)",'
-          replacement = '"$(OTHER_LDFLAGS_FRAMEWORK)",\n\t\t\t\t\t"-lPlugins",\n\t\t\t\t\t"-lsqlite3",'
+          replacement = '"$(OTHER_LDFLAGS_FRAMEWORK)",\n\t\t\t\t\t"-lPlugins",\n\t\t\t\t\t"-lxlua",\n\t\t\t\t\t"-lsqlite3",\n\t\t\t\t\t"-lc++",'
           if target in content:
               content = content.replace(target, replacement)
               with open(path, 'w', encoding='utf-8') as f:
                   f.write(content)
-              print("Successfully injected -lPlugins and -lsqlite3 into UnityFramework OTHER_LDFLAGS")
+              print("Successfully injected -lPlugins, -lxlua, -lsqlite3, -lc++ into UnityFramework OTHER_LDFLAGS")
           else:
               print("WARNING: target not found in project.pbxproj")
           PYEOF
@@ -162,8 +165,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist version in project =="
-          plutil -replace CFBundleVersion -string "35" Unity-iPhone/Info.plist || true
-          plutil -replace CFBundleShortVersionString -string "1.0.35" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleVersion -string "36" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleShortVersionString -string "1.0.36" Unity-iPhone/Info.plist || true
 
           echo "== Compiling Unity-iPhone with xcodebuild..."
           xcodebuild -project Unity-iPhone.xcodeproj \
@@ -191,8 +194,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist build version to invalidate SpringBoard icon cache..."
-          plutil -replace CFBundleVersion -string "35" "$APP_DIR/Info.plist" || true
-          plutil -replace CFBundleShortVersionString -string "1.0.35" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleVersion -string "36" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleShortVersionString -string "1.0.36" "$APP_DIR/Info.plist" || true
 
           zip -r9 Lro3-iOS.ipa Payload/
           ls -lh Lro3-iOS.ipa
