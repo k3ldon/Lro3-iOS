@@ -153,10 +153,17 @@ jobs:
           cp UnityFramework/PrivacyInfo.xcprivacy .
 
           echo "== Injected official Lro3-Cliente AppIcon into Images.xcassets =="
-          if [ -d "native/launcher/assets/AppIcon.appiconset" ]; then
+          if [ -d "../native/launcher/assets/AppIcon.appiconset" ]; then
             mkdir -p Unity-iPhone/Images.xcassets/AppIcon.appiconset
             cp -r ../native/launcher/assets/AppIcon.appiconset/* Unity-iPhone/Images.xcassets/AppIcon.appiconset/
+            echo "Copied AppIcon.appiconset into Unity-iPhone/Images.xcassets"
+          else
+            echo "WARNING: ../native/launcher/assets/AppIcon.appiconset not found"
           fi
+
+          echo "== Updating Info.plist version in project =="
+          plutil -replace CFBundleVersion -string "35" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleShortVersionString -string "1.0.35" Unity-iPhone/Info.plist || true
 
           echo "== Compiling Unity-iPhone with xcodebuild..."
           xcodebuild -project Unity-iPhone.xcodeproj \
@@ -170,25 +177,22 @@ jobs:
 
       - name: Package Payload and IPA
         run: |
-          echo "== Assembling IPA payload with Concept 1 UI..."
+          echo "== Assembling native Unity IPA payload for direct game launch..."
           mkdir -p Payload
           cp -r build/Lro3.xcarchive/Products/Applications/*.app Payload/
           APP_DIR=$(ls -d Payload/*.app | head -n 1)
 
-          echo "== Compiling Concept 1 Cocoa Touch Launcher into $APP_DIR..."
-          ISYSROOT=$(xcrun --sdk iphoneos --show-sdk-path)
-          clang -arch arm64 -isysroot $ISYSROOT -miphoneos-version-min=14.0 -fobjc-arc \
-            -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
-            -Wl,-rpath,@executable_path/Frameworks \
-            native/launcher/main.m native/stubs/stubs_ios.c -o "$APP_DIR/LagnarokRO3"
+          echo "== Verifying official Xcode-built Unity game runner in $APP_DIR/LagnarokRO3..."
+          file "$APP_DIR/LagnarokRO3"
 
-          echo "== Injecting Launcher Assets (bg.jpg, logo-hero.png, AppIcon)..."
-          mkdir -p "$APP_DIR/assets"
-          cp native/launcher/assets/bg.jpg "$APP_DIR/assets/"
-          cp native/launcher/assets/logo-hero.png "$APP_DIR/assets/"
+          echo "== Injecting official Lro3-Cliente AppIcon assets..."
           if [ -d "native/launcher/assets/AppIcon.appiconset" ]; then
             cp native/launcher/assets/AppIcon.appiconset/*.png "$APP_DIR/" || true
           fi
+
+          echo "== Updating Info.plist build version to invalidate SpringBoard icon cache..."
+          plutil -replace CFBundleVersion -string "35" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleShortVersionString -string "1.0.35" "$APP_DIR/Info.plist" || true
 
           zip -r9 Lro3-iOS.ipa Payload/
           ls -lh Lro3-iOS.ipa
@@ -276,10 +280,9 @@ jobs:
           print(f'Platform iOS(9) verified on {retargeted}/{len(REQUIRED)} core data files')
           PYEOF
 
-          echo "== 5. Info.plist and assets =="
+          echo "== 5. Info.plist and AppIcon =="
           [ -f "$APP_DIR/Info.plist" ] || fail "Info.plist missing"
-          [ -f "$APP_DIR/assets/bg.jpg" ] || fail "bg.jpg missing"
-          [ -f "$APP_DIR/assets/logo-hero.png" ] || fail "logo-hero.png missing"
+          [ -f "$APP_DIR/AppIcon60x60@2x.png" ] || fail "AppIcon60x60@2x.png missing"
           plutil -lint "$APP_DIR/Info.plist" || fail "Info.plist invalid"
 
           echo "== 6. Mach-O load commands sane (minos >= 14.0) =="
