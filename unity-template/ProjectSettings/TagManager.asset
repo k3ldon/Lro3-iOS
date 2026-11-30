@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!78 &1
+TagManager:
+  serializedVersion: 2
+  tags:
+  - Map
+  - Dude_instancing
+  - Main Player
+  - Terrain
+  - TransparentUI
+  layers:
+  - Default
+  - TransparentFX
+  - Ignore Raycast
+  - 
+  - Water
+  - UI
+  - Ground
+  - Obstruct
+  - Role
+  - RayCastObject
+  - MiniMapMesh
+  - RoleOutLine
+  - CutScene
+  - Hide
+  - RoleGfx
+  - UIParticle
+  - Terrain
+  - Npc
+  - Monster
+  - Player
+  - SceneFX
+  - PlayerOutline
+  - SceneObject
+  - Reflection
+  - DynamicObstruct
+  - Faction1OutLine
+  - Faction2OutLine
+  - PreRender
+  - 
+  - 
+  - 
+  - NavMeshGround
+  m_SortingLayers:
+  - name: Default
+    uniqueID: 0
+    locked: 0

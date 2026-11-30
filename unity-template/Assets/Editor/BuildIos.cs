@@ -1,6 +1,8 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -55,6 +57,8 @@ namespace Ro3Ios.Editor
                 UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, scenes[0]);
             }
 
+            PrepareUrpShaderLibs();
+
             string outDir = GetArg("-ro3Out", "ios/out/xcode");
             Directory.CreateDirectory(outDir);
 
@@ -91,6 +95,107 @@ namespace Ro3Ios.Editor
                     }
                 }
             }
+        }
+
+        private static void PrepareUrpShaderLibs()
+        {
+            string packagesRoot = Path.Combine(EditorApplication.applicationContentsPath, "Resources", "PackageManager", "BuiltInPackages");
+            if (!Directory.Exists(packagesRoot))
+            {
+                Debug.LogWarning("[Ro3Ios.Build] BuiltInPackages not found at: " + packagesRoot);
+                return;
+            }
+
+            string libRoot = "Assets/Ro3Shaders/Lib";
+            var includeRe = new Regex(@"Packages/com\.unity\.render-pipelines\.(universal-config|universal|core)/");
+            int libCount = 0;
+
+            foreach (string pkg in new[] { "core", "universal", "universal-config" })
+            {
+                string srcDir = Path.Combine(packagesRoot, $"com.unity.render-pipelines.{pkg}");
+                if (!Directory.Exists(srcDir)) continue;
+
+                foreach (string f in Directory.GetFiles(srcDir, "*.*", SearchOption.AllDirectories))
+                {
+                    if (!f.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) &&
+                        !f.EndsWith(".cginc", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    string rel = f.Substring(srcDir.Length + 1);
+                    string dst = Path.Combine(libRoot, pkg, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                    string text = File.ReadAllText(f);
+                    text = includeRe.Replace(text, "Assets/Ro3Shaders/Lib/$1/");
+                    File.WriteAllText(dst, text);
+                    libCount++;
+                }
+            }
+
+            // Copy URP Utils shaders + renamed PostProcessing aliases
+            var aliases = new Dictionary<string, string>
+            {
+                ["Hidden/Universal Render Pipeline/FinalPost"] = "Universal Render Pipeline/FinalPost",
+                ["Hidden/Universal Render Pipeline/Scaling Setup"] = "Universal Render Pipeline/Scaling Setup",
+                ["Hidden/Universal Render Pipeline/Edge Adaptive Spatial Upsampling"] = "Universal Render Pipeline/Edge Adaptive Spatial Upsampling",
+                ["Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing"] = "PostFX/Universal Render Pipeline/SubpixelMorphologicalAntialiasing",
+                ["Hidden/Universal Render Pipeline/CameraMotionBlur"] = "PostFX/Universal Render Pipeline/CameraMotionBlur",
+                ["Hidden/Universal Render Pipeline/GaussianDepthOfField"] = "PostFX/Universal Render Pipeline/GaussianDepthOfField",
+                ["Hidden/Universal Render Pipeline/BokehDepthOfField"] = "PostFX/Universal Render Pipeline/BokehDepthOfField",
+                ["Hidden/Universal Render Pipeline/Stop NaN"] = "PostFX/Universal Render Pipeline/Stop NaN",
+                ["Hidden/Universal Render Pipeline/PaniniProjection"] = "PostFX/Universal Render Pipeline/PaniniProjection",
+            };
+
+            string urpSrc = Path.Combine(packagesRoot, "com.unity.render-pipelines.universal", "Shaders");
+            string urpDst = "Assets/Shell/Resources/Ro3Shaders/URP";
+            var shaderNameRe = new Regex(@"^\s*Shader\s+""([^""]+)""", RegexOptions.Multiline);
+            int urpCount = 0;
+
+            foreach (string sub in new[] { "Utils", "PostProcessing" })
+            {
+                string subSrc = Path.Combine(urpSrc, sub);
+                if (!Directory.Exists(subSrc)) continue;
+
+                foreach (string h in Directory.GetFiles(subSrc, "*.hlsl"))
+                {
+                    string name = Path.GetFileName(h);
+                    string text = includeRe.Replace(File.ReadAllText(h), "Assets/Ro3Shaders/Lib/$1/");
+                    string d1 = Path.Combine(urpDst, sub, name);
+                    string d2 = Path.Combine(urpDst, "Aliases", name);
+                    Directory.CreateDirectory(Path.GetDirectoryName(d1));
+                    Directory.CreateDirectory(Path.GetDirectoryName(d2));
+                    File.WriteAllText(d1, text);
+                    File.WriteAllText(d2, text);
+                }
+
+                foreach (string s in Directory.GetFiles(subSrc, "*.shader"))
+                {
+                    if (Path.GetFileName(s) == "StencilDeferred.shader") continue;
+                    string rawText = File.ReadAllText(s);
+                    var m = shaderNameRe.Match(rawText);
+                    if (!m.Success) continue;
+                    string pkgName = m.Groups[1].Value;
+                    if (sub == "PostProcessing" && !aliases.ContainsKey(pkgName)) continue;
+
+                    string rewritten = includeRe.Replace(rawText, "Assets/Ro3Shaders/Lib/$1/");
+                    if (sub != "PostProcessing")
+                    {
+                        string dst = Path.Combine(urpDst, sub, Path.GetFileName(s));
+                        Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                        File.WriteAllText(dst, rewritten);
+                        urpCount++;
+                    }
+                    if (aliases.TryGetValue(pkgName, out string gameName))
+                    {
+                        string aliasPath = Path.Combine(urpDst, "Aliases", Path.GetFileName(s));
+                        Directory.CreateDirectory(Path.GetDirectoryName(aliasPath));
+                        File.WriteAllText(aliasPath, rewritten.Replace($"Shader \"{pkgName}\"", $"Shader \"{gameName}\""));
+                        urpCount++;
+                    }
+                }
+            }
+
+            Debug.Log($"[Ro3Ios.Build] Prepared {libCount} URP shader include files and {urpCount} URP/alias shaders for Metal");
+            AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+            AssetDatabase.ImportAsset("Assets/Shell/Resources", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceSynchronousImport);
         }
 
         static string GetArg(string name, string defaultValue)

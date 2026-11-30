@@ -1,0 +1,214 @@
+{
+    "stageinfo": [
+        {
+            "key": "BTN_OK",
+            "content": "確定",
+            "stage": "通用确认按钮文本。使用场景：消息框、对话框确认按钮（LauncherUIPanel、LauncherPatchPipeline、VersionCompareWork）"
+        },
+        {
+            "key": "BTN_CANCEL",
+            "content": "取消",
+            "stage": "通用取消按钮文本。使用场景：消息框、对话框取消按钮（LauncherUIPanel、LauncherDownloader、VersionCompareWork）"
+        },
+        {
+            "key": "BTN_RETRY",
+            "content": "重試",
+            "stage": "重试按钮文本。使用场景：热更新失败时提示用户重试（LauncherPatchPipeline错误处理）"
+        },
+        {
+            "key": "BTN_QUIT",
+            "content": "退出",
+            "stage": "退出按钮文本。使用场景：严重错误时提示用户退出游戏（LauncherPatchPipeline错误处理）"
+        },
+        {
+            "key": "BTN_IGNORE",
+            "content": "忽略",
+            "stage": "忽略按钮文本。使用场景：非致命错误时允许用户跳过继续进入游戏（LauncherPatchPipeline、VersionCompareWork）"
+        },
+        {
+            "key": "BTN_RESTART",
+            "content": "重啟",
+            "stage": "重启按钮文本。使用场景：热更新完成后提示用户重启客户端（DetermineRestartAppWork）"
+        },
+        {
+            "key": "LOCAL_GAME_VERSION_FORMAT",
+            "content": "{0}",
+            "stage": "本地游戏版本号显示格式。"
+        },
+        {
+            "key": "REMOTE_GAME_VERSION_FORMAT",
+            "content": "{0}",
+            "stage": "远程最新版本号显示格式。"
+        },
+        {
+            "key": "PATCH_RESTART_TIPS",
+            "content": "更新完成，遊戲將重新啟動",
+            "stage": "热更新完成后的重启提示（Android/Windows平台）。触发条件：DetermineRestartAppWork检测到需要重启时弹出"
+        },
+        {
+            "key": "PATCH_RESTART_TIPS2",
+            "content": "客戶端更新完成，請重新啟動遊戲",
+            "stage": "热更新完成后的重启提示（iOS平台，手动重启）。备用文本，当前代码未使用"
+        },
+        {
+            "key": "PATCH_REPAIR_CLIENT_BUTTON",
+            "content": "修復客戶端",
+            "stage": "修复客户端按钮文本。显示位置：LauncherUIPanel修复按钮（RepairBtnTxt）"
+        },
+        {
+            "key": "PATCH_REPAIR_CLIENT_FINISH_TIPS",
+            "content": "用戶端修復完成，遊戲即將關閉，請重新啟動遊戲。",
+            "stage": "修复完成提示（通用平台）。触发条件：LauncherUIPanel.OnClickRepairBtn完成修复后弹出"
+        },
+        {
+            "key": "PATCH_REPAIR_CLIENT_FINISH_ANDROID_TIPS",
+            "content": "修復客戶端完成，遊戲將重新啟動",
+            "stage": "修复完成提示（Android平台，自动重启）。触发条件：Android平台修复完成时使用"
+        },
+        {
+            "key": "PATCH_REPAIR_CLIENT_TIPS",
+            "content": "是否清除客戶端本地資料，將會自動重啟客戶端",
+            "stage": "修复客户端确认提示（通用平台）。触发条件：用户点击修复按钮时弹出二次确认对话框"
+        },
+        {
+            "key": "PATCH_REPAIR_CLIENT_TIPS_IOS",
+            "content": "是否清理客戶端本地資料，關閉遊戲後請手動啟動遊戲",
+            "stage": "修复客户端确认提示（iOS平台，手动重启）。备用文本，当前代码未使用"
+        },
+        {
+            "key": "PATCH_PROGRESS_FORMAT",
+            "content": "正在下載檔案 {0:00}/{1:00} MB",
+            "stage": "下载进度显示格式（MB单位）。参数：{0}=已下载MB数，{1}=总MB数。使用位置：LauncherDownloader.GetProgressStr"
+        },
+        {
+            "key": "2H",
+            "content": "下載速度{0:00}{1}",
+            "stage": "下载速度显示格式（小时级别）。参数：{0}=速度数值，{1}=速度单位（MB/s等）。触发条件：预计下载时间>1小时时使用"
+        },
+        {
+            "key": "2M",
+            "content": "下載速度：{0:00}{1}，預計時間：{2}分{3}秒",
+            "stage": "下载速度显示格式（分钟级别）。参数：{0}=速度数值，{1}=单位，{2}=预计分钟数，{3}=预计秒数。触发条件：预计时间60秒-1小时间"
+        },
+        {
+            "key": "2秒",
+            "content": "下載速度：{0:00}{1}，預計時間：{2}秒",
+            "stage": "下载速度显示格式（秒级别）。参数：{0}=速度数值，{1}=单位，{2}=预计秒数。触发条件：预计下载时间<60秒时使用"
+        },
+        {
+            "key": "PATCH_NOT_WIFI_TIPS",
+            "content": "目前處於非Wi-Fi環境下，遊戲有{0:0{0}MB內容更新，下載將產生流量費用，是否繼續？",
+            "stage": "非WiFi环境下载确认提示。参数：{0}=需下载的MB数。触发条件：LauncherDownloader检测到非WiFi网络且有大量下载时弹出"
+        },
+        {
+            "key": "PATCH_CHECK_INFO",
+            "content": "正在努力載入……",
+            "stage": "检查更新通用提示文本。备用文本，当前代码未使用"
+        },
+        {
+            "key": "MINIENGINE_LESS_THAN_REMOTE_ERROR",
+            "content": "您的遊戲版本過低，已無法保證遊戲正常體驗，請前往下載最新版本。點擊「確定」將跳轉至對應商店的下載頁面，點擊「取消」則關閉遊戲。",
+            "stage": "强制更新提示（通用版本，支持跳转商店）。触发条件：VersionCompareWork/VersionChecker检测到客户端版本低于最低支持版本时弹出"
+        },
+        {
+            "key": "MINIENGINE_LESS_THAN_REMOTE_ERROR_WIN",
+            "content": "您的遊戲版本過低，已無法保證遊戲的正常體驗，請前往下載最新版本。",
+            "stage": "强制更新提示。备用文本，当前代码未使用"
+        },
+        {
+            "key": "LOAD_REMOTE_CONFIG_MAIN_MSG",
+            "content": "正在載入遠距配置檔案……",
+            "stage": "加载远程配置文件主标题。使用位置：LoadLocalAndDownloadConfigWork、LauncherPatchPipeline标题栏显示"
+        },
+        {
+            "key": "LOAD_REMOTE_CONFIG_SUB_MSG",
+            "content": "",
+            "stage": "加载远程配置文件副标题（空字符串占位）。使用位置：LoadLocalAndDownloadConfigWork、LauncherPatchPipeline副标题"
+        },
+        {
+            "key": "PATCH_AUDIO_BUTTON",
+            "content": "靜音",
+            "stage": "音频静音按钮文本。备用文本，当前代码未使用"
+        },
+        {
+            "key": "PATCH_BUILD_CHECK_SUM_REMOTE_ERROR",
+            "content": "校驗版本差異發生錯誤",
+            "stage": "版本校验失败错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为BuildCheckSumRemoteError时显示"
+        },
+        {
+            "key": "PATCH_ERROR_AND_SKIP_TIPS",
+            "content": "客戶端更新遇到異常，選擇忽略可暫時進入遊戲，但可能會有體驗問題",
+            "stage": "可跳过的热更新错误提示。触发条件：LauncherPatchPipeline遇到非致命错误时提供忽略选项"
+        },
+        {
+            "key": "PATCH_LOAD_REMOTE_CONFIG_ERROR",
+            "content": "讀取遠距設定檔失敗，可能是網路問題，請檢查網路狀況後再試……",
+            "stage": "加载远程配置失败错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为LoadRemoteConfigError时显示"
+        },
+        {
+            "key": "PATCH_DOWNLOAD_FILE_ERROR",
+            "content": "下載更新包發生錯誤，可能是網路問題，請檢查網路狀況後再試……",
+            "stage": "下载文件失败错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为DownloadFileError时显示"
+        },
+        {
+            "key": "PATCH_INSUFFICIENT_DEVICE_STORAGE_SPACE_ERROR",
+            "content": "很抱歉，無法下載更新。您的裝置儲存空間不足，請清出一些空間後再試一次。",
+            "stage": "设备存储空间不足错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为InsufficientDeviceStorageSpaceError时显示"
+        },
+        {
+            "key": "PATCH_WRITE_FILE_ERROR",
+            "content": "儲存檔案失敗，可能是空間不足，請清理儲存空間後再試……",
+            "stage": "写文件失败错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为WriteFileError时显示"
+        },
+        {
+            "key": "NETWORK_ERROR",
+            "content": "網路異常",
+            "stage": "网络异常通用提示文本。"
+        },
+        {
+            "key": "PATCH_CLIENT_FILE_MISSING_TIPS",
+            "content": "偵測到客戶端快取檔案不完整，是否清理快取並重新下載？",
+            "stage": "客户端文件缺失确认提示（询问模式）。"
+        },
+        {
+            "key": "PATCH_CLIENT_FILE_MISSING_TIPS_1",
+            "content": "偵測到客戶端快取檔案不完整，請重新下載。",
+            "stage": "客户端文件缺失通知提示（通知模式）。触发条件：LauncherPatchPipeline.OnPatchError错误码为ClientFileMissingError时显示"
+        },
+        {
+            "key": "PATCH_DISABLE_SO_FILES_TIPS",
+            "content": "偵測到客戶端配置更新，需要立即重新啟動客戶端。",
+            "stage": "SO库文件更新需要重启提示。备用文本，当前代码未使用"
+        },
+        {
+            "key": "PATCH_REPLACE_FILE_ERROR",
+            "content": "更新文件失敗，可能有快取文件被佔用或權限問題",
+            "stage": "替换文件失败错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为ReplaceFileError时显示"
+        },
+        {
+            "key": "PATCH_ANALYZING_FILES",
+            "content": "正在分析檔案差異……",
+            "stage": "分析文件差异进度提示。"
+        },
+        {
+            "key": "PATCH_ANALYZING_COMPLETE",
+            "content": "檔案差異分析完成",
+            "stage": "文件差异分析完成提示。"
+        },
+        {
+            "key": "PATCH_LOAD_REMOTE_CONFIG_ERROR_ENTER_OFFLINE_MODE",
+            "content": "獲得遠距設定檔失敗，網路連線失敗",
+            "stage": "进入离线模式错误提示。"
+        },
+        {
+            "key": "DOWNLOADING_TITLE",
+            "content": "正在下載：",
+            "stage": "下载标题文本前缀。使用位置：LauncherUIPanel.TxtDownloadingTitle显示在下载进度条上方"
+        },
+        {
+            "key": "START_WITH_PC_LAUNCHER",
+            "content": "請使用啟動器啟動遊戲",
+            "stage": "PC平台启动器启动提示。"
+        }
+    ]
+}

@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using UnityEngine;
 
 namespace Ro3Ios.Shell
@@ -49,6 +50,7 @@ namespace Ro3Ios.Shell
         {
             Debug.Log("[Ro3Ios.GameInit] Initializing iOS subsystems...");
 
+            InitTextMeshPro();
             ShaderFixer.Install();
 
             var eventSystem = Type.GetType("UnityEngine.EventSystems.EventSystem, UnityEngine.UI");
@@ -65,6 +67,81 @@ namespace Ro3Ios.Shell
 
             Debug.Log("[Ro3Ios] Starting game: creating Startup GameObject with Ro3Startup component");
             new GameObject("Startup").AddComponent<Ro3Startup>();
+        }
+
+        private static void InitTextMeshPro()
+        {
+            try
+            {
+                var settingsType = Type.GetType("TMPro.TMP_Settings, Unity.TextMeshPro");
+                var styleSheetType = Type.GetType("TMPro.TMP_StyleSheet, Unity.TextMeshPro");
+                if (settingsType == null) return;
+
+                var instField = settingsType.GetField("s_Instance", BindingFlags.NonPublic | BindingFlags.Static);
+                if (instField?.GetValue(null) != null) return;
+
+                var loaded = Resources.Load("TMP Settings");
+                if (loaded != null)
+                {
+                    instField?.SetValue(null, loaded);
+                    return;
+                }
+
+                var settings = ScriptableObject.CreateInstance(settingsType);
+                UnityEngine.Object.DontDestroyOnLoad(settings);
+
+                void SetField(string name, object val) =>
+                    settingsType.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(settings, val);
+
+                SetField("m_enableWordWrapping", true);
+                SetField("m_enableKerning", true);
+                SetField("m_enableParseEscapeCharacters", true);
+                SetField("m_EnableRaycastTarget", true);
+                SetField("m_GetFontFeaturesAtRuntime", true);
+                SetField("m_warningsDisabled", true);
+                SetField("m_defaultFontSize", 36f);
+                SetField("m_defaultAutoSizeMinRatio", 0.5f);
+                SetField("m_defaultAutoSizeMaxRatio", 1.5f);
+                SetField("m_defaultTextMeshProTextContainerSize", new Vector2(20f, 5f));
+                SetField("m_defaultTextMeshProUITextContainerSize", new Vector2(200f, 50f));
+                SetField("m_defaultFontAssetPath", "Fonts & Materials/");
+                SetField("m_defaultSpriteAssetPath", "Sprite Assets/");
+                SetField("m_StyleSheetsResourcePath", "Style Sheets/");
+                SetField("m_defaultColorGradientPresetsPath", "Color Gradient Presets/");
+
+                var lead = Resources.Load<TextAsset>("LineBreaking Leading Characters");
+                var follow = Resources.Load<TextAsset>("LineBreaking Following Characters");
+                if (lead != null) SetField("m_leadingCharacters", lead);
+                if (follow != null) SetField("m_followingCharacters", follow);
+
+                if (styleSheetType != null)
+                {
+                    var sheet = ScriptableObject.CreateInstance(styleSheetType);
+                    UnityEngine.Object.DontDestroyOnLoad(sheet);
+                    styleSheetType.GetMethod("RefreshStyles", BindingFlags.Public | BindingFlags.Instance)?.Invoke(sheet, null);
+                    SetField("m_defaultStyleSheet", sheet);
+                }
+
+                var fontType = Type.GetType("TMPro.TMP_FontAsset, Unity.TextMeshPro");
+                var createFont = fontType?.GetMethod("CreateFontAsset", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Font) }, null);
+                var osFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf") ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
+                if (createFont != null && osFont != null)
+                {
+                    var tmpFont = createFont.Invoke(null, new object[] { osFont });
+                    if (tmpFont != null)
+                    {
+                        UnityEngine.Object.DontDestroyOnLoad((UnityEngine.Object)tmpFont);
+                        SetField("m_defaultFontAsset", tmpFont);
+                    }
+                }
+
+                instField?.SetValue(null, settings);
+                Debug.Log("[Ro3Ios.GameInit] Initialized TMP_Settings + TMP_StyleSheet + fallback TMP_FontAsset");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[Ro3Ios.GameInit] InitTextMeshPro: " + ex.Message);
+            }
         }
     }
 }

@@ -1,0 +1,14 @@
+{
+  "GameCode": "rom",
+  "ZoneCode": "TBT_HMT_PC",
+  "Channel": "TBT_HMT_PC_Channel",
+  "sdk_version": "v0.0.1",
+  "sdk_env_key": "sea-prd",
+  "client_config": "https://ro3-gameinfo-pre.joymaker.com/clientconfig",
+  "client_config_v4": "https://clientconfig-sea-api.joymaker.com;https://ro3-clientconfig-sea-api.joymaker.com",
+  "gmt_url": "https://server.playragnarok3.com",
+  "im_app_id": "20047690",
+  "im_group_id_policy": "community",
+  "gme_app_id": "1600103453",
+  "package_name": "com.gravity.ro3.global.pc"
+}

@@ -1,0 +1,214 @@
+{
+    "stageinfo": [
+        {
+            "key": "None",
+            "content": "ยืนยัน",
+            "stage": "通用确认按钮文本。使用场景：消息框、对话框确认按钮（LauncherUIPanel、LauncherPatchPipeline、VersionCompareWork）"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "通用取消按钮文本。使用场景：消息框、对话框取消按钮（LauncherUIPanel、LauncherDownloader、VersionCompareWork）"
+        },
+        {
+            "key": "None",
+            "content": "ลองใหม่",
+            "stage": "重试按钮文本。使用场景：热更新失败时提示用户重试（LauncherPatchPipeline错误处理）"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "退出按钮文本。使用场景：严重错误时提示用户退出游戏（LauncherPatchPipeline错误处理）"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "忽略按钮文本。使用场景：非致命错误时允许用户跳过继续进入游戏（LauncherPatchPipeline、VersionCompareWork）"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "重启按钮文本。使用场景：热更新完成后提示用户重启客户端（DetermineRestartAppWork）"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "本地游戏版本号显示格式。"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "远程最新版本号显示格式。"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "热更新完成后的重启提示（Android/Windows平台）。触发条件：DetermineRestartAppWork检测到需要重启时弹出"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "热更新完成后的重启提示（iOS平台，手动重启）。备用文本，当前代码未使用"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "修复客户端按钮文本。显示位置：LauncherUIPanel修复按钮（RepairBtnTxt）"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "修复完成提示（通用平台）。触发条件：LauncherUIPanel.OnClickRepairBtn完成修复后弹出"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "修复完成提示（Android平台，自动重启）。触发条件：Android平台修复完成时使用"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "修复客户端确认提示（通用平台）。触发条件：用户点击修复按钮时弹出二次确认对话框"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "修复客户端确认提示（iOS平台，手动重启）。备用文本，当前代码未使用"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "下载进度显示格式（MB单位）。参数：{0}=已下载MB数，{1}=总MB数。使用位置：LauncherDownloader.GetProgressStr"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "下载速度显示格式（小时级别）。参数：{0}=速度数值，{1}=速度单位（MB/s等）。触发条件：预计下载时间>1小时时使用"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "下载速度显示格式（分钟级别）。参数：{0}=速度数值，{1}=单位，{2}=预计分钟数，{3}=预计秒数。触发条件：预计时间60秒-1小时间"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "下载速度显示格式（秒级别）。参数：{0}=速度数值，{1}=单位，{2}=预计秒数。触发条件：预计下载时间<60秒时使用"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "非WiFi环境下载确认提示。参数：{0}=需下载的MB数。触发条件：LauncherDownloader检测到非WiFi网络且有大量下载时弹出"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "检查更新通用提示文本。备用文本，当前代码未使用"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "强制更新提示（通用版本，支持跳转商店）。触发条件：VersionCompareWork/VersionChecker检测到客户端版本低于最低支持版本时弹出"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "强制更新提示。备用文本，当前代码未使用"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "加载远程配置文件主标题。使用位置：LoadLocalAndDownloadConfigWork、LauncherPatchPipeline标题栏显示"
+        },
+        {
+            "key": "None",
+            "content": "",
+            "stage": "加载远程配置文件副标题（空字符串占位）。使用位置：LoadLocalAndDownloadConfigWork、LauncherPatchPipeline副标题"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "音频静音按钮文本。备用文本，当前代码未使用"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "版本校验失败错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为BuildCheckSumRemoteError时显示"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "可跳过的热更新错误提示。触发条件：LauncherPatchPipeline遇到非致命错误时提供忽略选项"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "加载远程配置失败错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为LoadRemoteConfigError时显示"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "下载文件失败错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为DownloadFileError时显示"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "设备存储空间不足错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为InsufficientDeviceStorageSpaceError时显示"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "写文件失败错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为WriteFileError时显示"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "网络异常通用提示文本。"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "客户端文件缺失确认提示（询问模式）。"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "客户端文件缺失通知提示（通知模式）。触发条件：LauncherPatchPipeline.OnPatchError错误码为ClientFileMissingError时显示"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "SO库文件更新需要重启提示。备用文本，当前代码未使用"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "替换文件失败错误提示。触发条件：LauncherPatchPipeline.OnPatchError错误码为ReplaceFileError时显示"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "分析文件差异进度提示。"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "文件差异分析完成提示。"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "进入离线模式错误提示。"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "下载标题文本前缀。使用位置：LauncherUIPanel.TxtDownloadingTitle显示在下载进度条上方"
+        },
+        {
+            "key": "None",
+            "content": "None",
+            "stage": "PC平台启动器启动提示。"
+        }
+    ]
+}
