@@ -117,6 +117,13 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 platformChecks++;
             }
 
+            if (type.FullName == "RO3.ClientSecurity.ClientContentTrustVerifier" && method.Name == "VerifyDetached")
+            {
+                method.Body = new MethodBody(method);
+                method.Body.GetILProcessor().Emit(OpCodes.Ret);
+                platformChecks++;
+            }
+
             if (type.FullName == "HappyEngine.Runtime.NewRuntimeSystem.AssetElement" && method.Name == "DoLoadCompleted")
             {
                 var getAsset = type.Properties.Single(p => p.Name == "Asset").GetMethod;
