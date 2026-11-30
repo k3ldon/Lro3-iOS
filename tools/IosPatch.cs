@@ -7,13 +7,14 @@ using System.Text.RegularExpressions;
 var managed = args[0];
 var hooksPath = args[1];
 
-var skip = new Regex(@"^(UnityEngine(\..+)?|Unity\..+|mscorlib|netstandard|System(\..+)?|Mono\..+|Microsoft\..+|Ro3Ios\.Hooks)\.dll$");
+var skip = new Regex(@"^(UnityEngine(\..+)?|Unity\..+|mscorlib|netstandard|System(\..+)?|Microsoft\..+|Ro3Ios\.Hooks)\.dll$");
 var noInit = new Regex(@"^(RecoveryLaunchGate|HL\.Windows\..+|DeNA\.Anjin\.Launcher)$");
 
-var windowsDll = new Regex(@"^(kernel32|user32|imm32|winmm|advapi32|gdi32|shell32|shcore|dwmapi|ntdll|ole32|psapi|version|dbghelp|setupapi|iphlpapi|ws2_32|winhttp|wininet|crypt32|comdlg32"
-    + @"|AkUnitySoundEngine|ImSDK|gmesdk|AVProVideo|AVProVideoWinRT|libvlc|CrashSight64|httpdnsplugin|NetworkDiagnosis|windowsplugin|native-lib)(\.dll)?$", RegexOptions.IgnoreCase);
-
 var iosStaticLibs = new Regex(@"^(fsni|libfsni|xlua|libxlua|sqlite3|libsqlite3|cjson|ktx|RecastDll)(\.dll|\.so)?$", RegexOptions.IgnoreCase);
+
+var windowsDll = new Regex(@"^(kernel32|user32|imm32|winmm|advapi32|gdi32|shell32|shcore|dwmapi|ntdll|ole32|psapi|version|dbghelp|setupapi|iphlpapi|ws2_32|winhttp|wininet|crypt32|comdlg32"
+    + @"|AkUnitySoundEngine|ImSDK|gmesdk|AVProVideo|AVProVideoWinRT|libvlc|CrashSight64|httpdnsplugin|NetworkDiagnosis|windowsplugin|native-lib"
+    + @"|winuiplugin|TXFFmpeg|TXSoundTouch)(\.dll)?$", RegexOptions.IgnoreCase);
 
 using var hooks = AssemblyDefinition.ReadAssembly(hooksPath);
 var streamingAssets = hooks.MainModule.GetType("Ro3Ios.Hooks.Paths").Methods.Single(m => m.Name == "StreamingAssets");
@@ -104,9 +105,16 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                         && pr.DeclaringType.FullName == "UnityEngine.Application" && pr.Name == "get_platform")
                     {
                         inst.OpCode = OpCodes.Ldc_I4;
-                        inst.Operand = 8;
+                        inst.Operand = 2;               // RuntimePlatform.WindowsPlayer
                         platformChecks++;
                     }
+            }
+
+            if (type.FullName == "Phonest.Net.SocketExt" && method.Name == "SetKeepAlive")
+            {
+                method.Body = new MethodBody(method);
+                method.Body.GetILProcessor().Emit(OpCodes.Ret);
+                platformChecks++;
             }
 
             if (type.FullName == "HappyEngine.Runtime.NewRuntimeSystem.AssetElement" && method.Name == "DoLoadCompleted")
