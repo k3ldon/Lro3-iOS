@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using UnityEngine;
@@ -14,6 +15,15 @@ public static class Bundles
     private static readonly Dictionary<string, object> FileLocks = new Dictionary<string, object>();
     private static readonly byte[] VersionBytes = Encoding.ASCII.GetBytes("2022.3.62f3\0");
     private static string _cacheDir;
+    private static int _transcodeLogs;
+
+    [DllImport("__Internal")]
+    private static extern uint ro3_calc_rgba_size(int width, int height, int mipCount);
+
+    [DllImport("__Internal")]
+    private static extern int ro3_decode_texture(
+        int fmt, byte[] src, uint srcLen, int width, int height, int mipCount,
+        byte[] dst, uint dstCap, out int outMipCount);
 
     public static AssetBundle LoadFromFile(string path) => LoadFromFile(path, 0u, 0ul);
     public static AssetBundle LoadFromFile(string path, uint crc) => LoadFromFile(path, crc, 0ul);
@@ -36,10 +46,10 @@ public static class Bundles
     private static string CacheDir()
     {
         if (_cacheDir != null) return _cacheDir;
-        string dir = Path.Combine(Application.temporaryCachePath, "bundle-cache-v3");
+        string dir = Path.Combine(Application.temporaryCachePath, "bundle-cache-v4");
         Directory.CreateDirectory(dir);
 
-        foreach (var legacy in new[] { "bundle-cache", "bundle-cache-v2" })
+        foreach (var legacy in new[] { "bundle-cache", "bundle-cache-v2", "bundle-cache-v3" })
         {
             try
             {
@@ -237,32 +247,7 @@ public static class Bundles
             nodes[i] = (nOff, nSz, nFlags, nPath);
         }
 
-        // Build uncompressed BlocksInfo (preserving block count with bFlags=0 so uSz stays 32-bit safe)
-        byte[] newMeta;
-        using (var ms = new MemoryStream())
-        {
-            ms.Write(guid, 0, 16);
-            WriteU32BE(ms, blockCount);
-            for (int i = 0; i < (int)blockCount; i++)
-            {
-                WriteU32BE(ms, blocks[i].uSz);
-                WriteU32BE(ms, blocks[i].uSz);
-                WriteU16BE(ms, 0);
-            }
-            WriteU32BE(ms, nodeCount);
-            for (int i = 0; i < (int)nodeCount; i++)
-            {
-                WriteU64BE(ms, (ulong)nodes[i].offset);
-                WriteU64BE(ms, (ulong)nodes[i].size);
-                WriteU32BE(ms, nodes[i].flags);
-                byte[] pathBytes = Encoding.UTF8.GetBytes(nodes[i].path);
-                ms.Write(pathBytes, 0, pathBytes.Length);
-                ms.WriteByte(0);
-            }
-            newMeta = ms.ToArray();
-        }
-
-        // Build uncompressed UnityFS header (flags = 0x40 | (ver >= 7 ? 0x200 : 0))
+        // Write uncompressed UnityFS with BlocksInfoAtEnd (0x80) so .resS can grow cleanly when transcoding DXT/BC7/Crunch -> RGBA32
         byte[] headPrefix;
         using (var ms = new MemoryStream())
         {
@@ -276,12 +261,9 @@ public static class Bundles
             headPrefix = ms.ToArray();
         }
 
-        uint newFlags = 0x40u | (bundleVer >= 7 ? 0x200u : 0u);
+        uint newFlags = 0x40u | 0x80u | (bundleVer >= 7 ? 0x200u : 0u);
         long headerLen = headPrefix.Length + 20;
         int pad1 = (newFlags & 0x200u) != 0 ? (int)(((headerLen + 15) & ~15L) - headerLen) : 0;
-        long metaEnd = headerLen + pad1 + newMeta.Length;
-        int pad2 = (newFlags & 0x200u) != 0 ? (int)(((metaEnd + 15) & ~15L) - metaEnd) : 0;
-        long newTotalSize = metaEnd + pad2 + totalUncompressed;
 
         string tmpPath = $"{dstPath}.tmp.{Thread.CurrentThread.ManagedThreadId}";
         try
@@ -289,13 +271,8 @@ public static class Bundles
             using (var outFs = new FileStream(tmpPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             {
                 outFs.Write(headPrefix, 0, headPrefix.Length);
-                WriteU64BE(outFs, (ulong)newTotalSize);
-                WriteU32BE(outFs, (uint)newMeta.Length);
-                WriteU32BE(outFs, (uint)newMeta.Length);
-                WriteU32BE(outFs, newFlags);
+                outFs.Write(new byte[20], 0, 20); // placeholder for totalSize, cMeta, uMeta, flags
                 if (pad1 > 0) outFs.Write(new byte[pad1], 0, pad1);
-                outFs.Write(newMeta, 0, newMeta.Length);
-                if (pad2 > 0) outFs.Write(new byte[pad2], 0, pad2);
 
                 long blocksStartInOut = outFs.Position;
 
@@ -356,6 +333,78 @@ public static class Bundles
                         }
                     }
                 }
+
+                // Also retarget Texture2D BCn/Crunch formats -> RGBA32 inside .resS before writing meta.
+                int resIdx = -1;
+                for (int i = 0; i < (int)nodeCount; i++)
+                    if (nodes[i].path.EndsWith(".resS", StringComparison.OrdinalIgnoreCase)) resIdx = i;
+
+                long resSAppended = 0;
+                int convertedTex = 0;
+                if (resIdx >= 0 && resIdx == (int)nodeCount - 1)
+                {
+                    for (int i = 0; i < (int)nodeCount; i++)
+                    {
+                        if ((nodes[i].flags & 4u) == 0) continue;
+                        convertedTex += TranscodeSerializedFileTextures(
+                            outFs,
+                            blocksStartInOut + nodes[i].offset,
+                            nodes[i].size,
+                            blocksStartInOut + nodes[resIdx].offset,
+                            nodes[resIdx].size,
+                            ref resSAppended);
+                    }
+                    if (resSAppended > 0)
+                    {
+                        nodes[resIdx].size += resSAppended;
+                        if (_transcodeLogs < 15)
+                        {
+                            _transcodeLogs++;
+                            Debug.Log($"[Ro3Ios.Bundles] Transcoded {convertedTex} BC/Crunch textures -> RGBA32 (+{resSAppended / 1024} KB) in {Path.GetFileName(srcPath)}");
+                        }
+                    }
+                }
+
+                long totalDataLen = totalUncompressed + resSAppended;
+                const long MaxBlockChunk = 16L * 1024 * 1024;
+                uint outBlockCount = (uint)Math.Max(1, (totalDataLen + MaxBlockChunk - 1) / MaxBlockChunk);
+
+                byte[] newMeta;
+                using (var ms = new MemoryStream())
+                {
+                    ms.Write(guid, 0, 16);
+                    WriteU32BE(ms, outBlockCount);
+                    long rem = totalDataLen;
+                    for (uint bi = 0; bi < outBlockCount; bi++)
+                    {
+                        uint chunk = (uint)Math.Min(MaxBlockChunk, rem);
+                        WriteU32BE(ms, chunk);
+                        WriteU32BE(ms, chunk);
+                        WriteU16BE(ms, 0);
+                        rem -= chunk;
+                    }
+                    WriteU32BE(ms, nodeCount);
+                    for (int i = 0; i < (int)nodeCount; i++)
+                    {
+                        WriteU64BE(ms, (ulong)nodes[i].offset);
+                        WriteU64BE(ms, (ulong)nodes[i].size);
+                        WriteU32BE(ms, nodes[i].flags);
+                        byte[] pathBytes = Encoding.UTF8.GetBytes(nodes[i].path);
+                        ms.Write(pathBytes, 0, pathBytes.Length);
+                        ms.WriteByte(0);
+                    }
+                    newMeta = ms.ToArray();
+                }
+
+                outFs.Position = blocksStartInOut + totalDataLen;
+                outFs.Write(newMeta, 0, newMeta.Length);
+                long newTotalSize = outFs.Position;
+
+                outFs.Position = headPrefix.Length;
+                WriteU64BE(outFs, (ulong)newTotalSize);
+                WriteU32BE(outFs, (uint)newMeta.Length);
+                WriteU32BE(outFs, (uint)newMeta.Length);
+                WriteU32BE(outFs, newFlags);
             }
 
             if (File.Exists(dstPath)) File.Delete(dstPath);
@@ -369,6 +418,163 @@ public static class Bundles
                 try { File.Delete(tmpPath); } catch { }
             }
         }
+    }
+
+    private static int TranscodeSerializedFileTextures(
+        FileStream outFs, long sfOffset, long sfSize, long resSBase, long origResSSize, ref long resSAppended)
+    {
+        if (sfSize < 64) return 0;
+        byte[] hdr = new byte[48];
+        outFs.Position = sfOffset;
+        if (ReadExact(outFs, hdr, 0, 48) != 48) return 0;
+
+        uint sVer = ReadU32BE(hdr, 8);
+        if (sVer < 22) return 0;
+        if (hdr[16] != 0) return 0; // little-endian only (all PC bundles)
+
+        long dataOff = (long)ReadU64BE(hdr, 32);
+        if (dataOff <= 48 || dataOff > sfSize || dataOff > 32 * 1024 * 1024) return 0;
+
+        byte[] meta = new byte[(int)dataOff];
+        outFs.Position = sfOffset;
+        if (ReadExact(outFs, meta, 0, meta.Length) != meta.Length) return 0;
+
+        int p = 48;
+        while (p < meta.Length && meta[p] != 0) p++;
+        p++; // skip unityVersion\0
+        if (p + 9 > meta.Length) return 0;
+        p += 4; // m_TargetPlatform
+        bool enableTypeTree = meta[p++] != 0;
+        int typeCount = BitConverter.ToInt32(meta, p); p += 4;
+        if (typeCount <= 0 || typeCount > 65536) return 0;
+
+        int[] classIds = new int[typeCount];
+        for (int i = 0; i < typeCount; i++)
+        {
+            if (p + 7 > meta.Length) return 0;
+            int clsId = BitConverter.ToInt32(meta, p); p += 4;
+            p++; // isStrippedType
+            short scriptTypeIdx = BitConverter.ToInt16(meta, p); p += 2;
+            if (clsId == 114 || scriptTypeIdx >= 0) p += 16;
+            p += 16; // oldTypeHash
+            if (enableTypeTree)
+            {
+                if (p + 8 > meta.Length) return 0;
+                int numNodes = BitConverter.ToInt32(meta, p);
+                int strBytes = BitConverter.ToInt32(meta, p + 4);
+                p += 8 + numNodes * 32 + strBytes;
+                if (p + 4 > meta.Length) return 0;
+                int depCount = BitConverter.ToInt32(meta, p);
+                p += 4 + depCount * 4;
+            }
+            classIds[i] = clsId;
+        }
+
+        if (p + 4 > meta.Length) return 0;
+        int objCount = BitConverter.ToInt32(meta, p); p += 4;
+        if (objCount <= 0 || objCount > 500000) return 0;
+
+        byte[] objBuf = new byte[512];
+        byte[] srcBuf = null;
+        byte[] dstBuf = null;
+        int converted = 0;
+
+        for (int i = 0; i < objCount; i++)
+        {
+            p = (p + 3) & ~3;
+            if (p + 24 > meta.Length) break;
+            p += 8; // pathID
+            long byteOff = BitConverter.ToInt64(meta, p); p += 8;
+            uint byteSz = BitConverter.ToUInt32(meta, p); p += 4;
+            int typeIdx = BitConverter.ToInt32(meta, p); p += 4;
+
+            if ((uint)typeIdx >= (uint)typeCount || classIds[typeIdx] != 28) continue;
+            if (byteSz < 100 || byteSz > 4096) continue; // streamed Texture2D is ~224-300B
+
+            long objFilePos = sfOffset + dataOff + byteOff;
+            if (objFilePos + byteSz > sfOffset + sfSize) continue;
+
+            if (objBuf.Length < (int)byteSz) objBuf = new byte[byteSz];
+            outFs.Position = objFilePos;
+            if (ReadExact(outFs, objBuf, 0, (int)byteSz) != (int)byteSz) continue;
+
+            int q = 0;
+            int nameLen = BitConverter.ToInt32(objBuf, q); q += 4;
+            if (nameLen < 0 || nameLen > 512 || q + nameLen > (int)byteSz) continue;
+            q = (q + nameLen + 3) & ~3;
+            if (q + 8 > (int)byteSz) continue;
+            q = (q + 6 + 3) & ~3; // m_ForcedFallbackFormat(4), m_DownscaleFallback(1), m_IsAlphaChannelOptional(1), align4
+            if (q + 32 > (int)byteSz) continue;
+
+            int w = BitConverter.ToInt32(objBuf, q);
+            int h = BitConverter.ToInt32(objBuf, q + 4);
+            int fmt = BitConverter.ToInt32(objBuf, q + 16);
+            int mipCnt = BitConverter.ToInt32(objBuf, q + 20);
+            if (fmt != 10 && fmt != 12 && fmt != 25 && fmt != 28 && fmt != 29) continue;
+
+            int t = q + 24;
+            t = (t + 3 + 3) & ~3; // isReadable(1), isPreProcessed(1), ignoreMipmapLimit(1), align4
+            if (t + 4 > (int)byteSz) continue;
+            int mlen = BitConverter.ToInt32(objBuf, t); t += 4;
+            if (mlen < 0 || mlen > 512) continue;
+            t = (t + mlen + 3) & ~3;
+            t += 4 + 4 + 4 + 4 + 24 + 4 + 4; // streamingMipmaps..colorSpace
+            if (t + 4 > (int)byteSz) continue;
+            int pblobLen = BitConverter.ToInt32(objBuf, t); t += 4;
+            if (pblobLen < 0 || pblobLen > 512) continue;
+            t = (t + pblobLen + 3) & ~3;
+            if (t + 4 > (int)byteSz) continue;
+            int imgLen = BitConverter.ToInt32(objBuf, t); t += 4;
+            if (imgLen != 0) continue; // inline only seen as RGBA32
+            t = (t + 3) & ~3;
+            if (t + 16 > (int)byteSz) continue;
+
+            int sdOff = t;
+            ulong sOff = BitConverter.ToUInt64(objBuf, sdOff);
+            uint sSz = BitConverter.ToUInt32(objBuf, sdOff + 8);
+            int sPathLen = BitConverter.ToInt32(objBuf, sdOff + 12);
+            if (sSz == 0 || sPathLen <= 0 || sdOff + 16 + sPathLen > (int)byteSz) continue;
+            if ((long)sOff + sSz > origResSSize) continue;
+
+            uint rgbaSize = ro3_calc_rgba_size(w, h, mipCnt);
+            if (rgbaSize == 0) continue;
+
+            if (srcBuf == null || srcBuf.Length < (int)sSz) srcBuf = new byte[sSz];
+            outFs.Position = resSBase + (long)sOff;
+            if (ReadExact(outFs, srcBuf, 0, (int)sSz) != (int)sSz) continue;
+
+            if (dstBuf == null || dstBuf.Length < (int)rgbaSize) dstBuf = new byte[rgbaSize];
+            int decodedLen = ro3_decode_texture(fmt, srcBuf, sSz, w, h, mipCnt, dstBuf, rgbaSize, out int outMips);
+            if (decodedLen <= 0) continue;
+
+            long newResOff = origResSSize + resSAppended;
+            outFs.Position = resSBase + newResOff;
+            outFs.Write(dstBuf, 0, decodedLen);
+            resSAppended += decodedLen;
+
+            // Patch Texture2D fields in-place (object size unchanged!)
+            WriteU32LE(objBuf, q + 8, (uint)decodedLen);      // m_CompleteImageSize
+            WriteI32LE(objBuf, q + 16, 4);                    // m_TextureFormat = TextureFormat.RGBA32 (4)
+            WriteI32LE(objBuf, q + 20, outMips);              // m_MipCount
+            WriteU64LE(objBuf, sdOff, (ulong)newResOff);      // m_StreamData.offset
+            WriteU32LE(objBuf, sdOff + 8, (uint)decodedLen);  // m_StreamData.size
+
+            outFs.Position = objFilePos;
+            outFs.Write(objBuf, 0, (int)byteSz);
+            converted++;
+        }
+
+        return converted;
+    }
+
+    private static void WriteI32LE(byte[] b, int o, int v) => WriteU32LE(b, o, (uint)v);
+    private static void WriteU32LE(byte[] b, int o, uint v)
+    {
+        b[o] = (byte)v; b[o + 1] = (byte)(v >> 8); b[o + 2] = (byte)(v >> 16); b[o + 3] = (byte)(v >> 24);
+    }
+    private static void WriteU64LE(byte[] b, int o, ulong v)
+    {
+        WriteU32LE(b, o, (uint)v); WriteU32LE(b, o + 4, (uint)(v >> 32));
     }
 
     private static int Lz4Decompress(byte[] src, int srcOff, int srcLen, byte[] dst, int dstOff, int dstMaxLen)

@@ -120,12 +120,15 @@ jobs:
           chmod +x native/xlua/build-xlua-ios.sh
           bash native/xlua/build-xlua-ios.sh xcode/Libraries /tmp/xlua-ios-build
 
-          echo "== Compiling native plugins (fsni_darwin + stubs_ios) into libPlugins.a =="
+          echo "== Compiling native plugins (fsni_darwin + stubs_ios + ro3_tex BCn/Crunch decoder) into libPlugins.a =="
           ISYSROOT=$(xcrun --sdk iphoneos --show-sdk-path)
           mkdir -p native-build
           clang -c -arch arm64 -isysroot "$ISYSROOT" -miphoneos-version-min=14.0 -O3 -fPIC \
             unity-template/Assets/Plugins/iOS/fsni_darwin.c \
             unity-template/Assets/Plugins/iOS/stubs_ios.c
+          clang++ -c -arch arm64 -isysroot "$ISYSROOT" -miphoneos-version-min=14.0 -O3 -fPIC \
+            -std=c++14 -fno-strict-aliasing -Inative/tex \
+            native/tex/ro3_tex.cpp -o ro3_tex.o
           mv *.o native-build/
           ar rcs xcode/Libraries/libPlugins.a native-build/*.o
           echo "Created xcode/Libraries/libPlugins.a"
@@ -178,8 +181,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist version in project =="
-          plutil -replace CFBundleVersion -string "50" Unity-iPhone/Info.plist || true
-          plutil -replace CFBundleShortVersionString -string "1.0.50" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleVersion -string "51" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleShortVersionString -string "1.0.51" Unity-iPhone/Info.plist || true
 
           echo "== Compiling Unity-iPhone with xcodebuild..."
           xcodebuild -project Unity-iPhone.xcodeproj \
@@ -207,8 +210,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist build version to invalidate SpringBoard icon cache..."
-          plutil -replace CFBundleVersion -string "50" "$APP_DIR/Info.plist" || true
-          plutil -replace CFBundleShortVersionString -string "1.0.50" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleVersion -string "51" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleShortVersionString -string "1.0.51" "$APP_DIR/Info.plist" || true
 
           zip -r9 Lro3-iOS.ipa Payload/
           ls -lh Lro3-iOS.ipa
