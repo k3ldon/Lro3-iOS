@@ -2,7 +2,12 @@
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Mono.Cecil.Rocks;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
+using System.Linq;
 
 var managed = args[0];
 var hooksPath = args[1];
@@ -129,6 +134,45 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 method.Body = new MethodBody(method);
                 method.Body.GetILProcessor().Emit(OpCodes.Ret);
                 platformChecks++;
+            }
+
+            if (type.FullName == "Ro3Emu.ClientHooks.Diagnostics" && method.Name == "Dir")
+            {
+                // <dataPath>/../ro3emu is the read-only .app parent on iOS: every PollCommandFile threw
+                // IOException. Redirect to persistentDataPath/ro3emu so the command-file diagnostics work.
+                var appRef = asm.MainModule.GetTypeReferences().First(r => r.FullName == "UnityEngine.Application");
+                var getPersist = new MethodReference("get_persistentDataPath", asm.MainModule.TypeSystem.String, appRef) { HasThis = false };
+                var combine = asm.MainModule.ImportReference(typeof(Path).GetMethod("Combine", new[] { typeof(string), typeof(string) }));
+                var createDir = asm.MainModule.ImportReference(typeof(Directory).GetMethod("CreateDirectory", new[] { typeof(string) }));
+                method.Body = new MethodBody(method);
+                var il = method.Body.GetILProcessor();
+                il.Emit(OpCodes.Call, getPersist);
+                il.Emit(OpCodes.Ldstr, "ro3emu");
+                il.Emit(OpCodes.Call, combine);
+                il.Emit(OpCodes.Dup);
+                il.Emit(OpCodes.Call, createDir);
+                il.Emit(OpCodes.Pop);
+                il.Emit(OpCodes.Ret);
+                platformChecks++;
+            }
+
+            if (type.FullName == "Ro3Emu.ClientHooks.GraphicsEnhancer" && method.Name == "PatchLuaQuality" && method.HasBody)
+            {
+                // The method re-runs every second from the Lua quality controller; the success Debug::Log is spam.
+                // NOP only the ldstr/Log/nop triple; the Lua patching itself is idempotent and stays.
+                var instrs = method.Body.Instructions.ToArray();
+                for (int i = 0; i < instrs.Length; i++)
+                {
+                    if (instrs[i].OpCode == OpCodes.Ldstr && instrs[i].Operand is string s && s.Contains("Lua quality controllers patched"))
+                    {
+                        for (int j = i; j <= i + 2 && j < instrs.Length; j++)
+                        {
+                            instrs[j].OpCode = OpCodes.Nop;
+                            instrs[j].Operand = null;
+                        }
+                        platformChecks++;
+                    }
+                }
             }
 
             if (type.FullName == "HappyEngine.Runtime.NewRuntimeSystem.AssetElement" && method.Name == "DoLoadCompleted")
