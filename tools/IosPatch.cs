@@ -140,20 +140,42 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
             {
                 // <dataPath>/../ro3emu is the read-only .app parent on iOS: every PollCommandFile threw
                 // IOException. Redirect to persistentDataPath/ro3emu so the command-file diagnostics work.
-                var appRef = asm.MainModule.GetTypeReferences().First(r => r.FullName == "UnityEngine.Application");
-                var getPersist = new MethodReference("get_persistentDataPath", asm.MainModule.TypeSystem.String, appRef) { HasThis = false };
-                var combine = asm.MainModule.ImportReference(typeof(Path).GetMethod("Combine", new[] { typeof(string), typeof(string) }));
-                var createDir = asm.MainModule.ImportReference(typeof(Directory).GetMethod("CreateDirectory", new[] { typeof(string) }));
-                method.Body = new MethodBody(method);
-                var il = method.Body.GetILProcessor();
-                il.Emit(OpCodes.Call, getPersist);
-                il.Emit(OpCodes.Ldstr, "ro3emu");
-                il.Emit(OpCodes.Call, combine);
-                il.Emit(OpCodes.Dup);
-                il.Emit(OpCodes.Call, createDir);
-                il.Emit(OpCodes.Pop);
-                il.Emit(OpCodes.Ret);
-                platformChecks++;
+                // IMPORTANT: member references must be resolved from the assembly's own module (mscorlib
+                // 4.0 scope); importing from the local .NET 10 corelib causes UnityLinker IL1005.
+                MethodReference combine = null, createDir = null;
+                foreach (var t2 in asm.MainModule.GetTypes())
+                {
+                    foreach (var m2 in t2.Methods)
+                    {
+                        if (!m2.HasBody) continue;
+                        foreach (var ins2 in m2.Body.Instructions)
+                        {
+                            if (ins2.Operand is not MethodReference mr2) continue;
+                            if (mr2.DeclaringType.FullName == "System.IO.Path" && mr2.Name == "Combine"
+                                && mr2.Parameters.Count == 2
+                                && mr2.Parameters.All(p => p.ParameterType.FullName == "System.String"))
+                                combine ??= mr2;
+                            if (mr2.DeclaringType.FullName == "System.IO.Directory" && mr2.Name == "CreateDirectory"
+                                && mr2.Parameters.Count == 1 && mr2.Parameters[0].ParameterType.FullName == "System.String")
+                                createDir ??= mr2;
+                        }
+                    }
+                }
+                if (combine != null && createDir != null)
+                {
+                    var appRef = asm.MainModule.GetTypeReferences().First(r => r.FullName == "UnityEngine.Application");
+                    var getPersist = new MethodReference("get_persistentDataPath", asm.MainModule.TypeSystem.String, appRef) { HasThis = false };
+                    method.Body = new MethodBody(method);
+                    var il = method.Body.GetILProcessor();
+                    il.Emit(OpCodes.Call, getPersist);
+                    il.Emit(OpCodes.Ldstr, "ro3emu");
+                    il.Emit(OpCodes.Call, combine);
+                    il.Emit(OpCodes.Dup);
+                    il.Emit(OpCodes.Call, createDir);
+                    il.Emit(OpCodes.Pop);
+                    il.Emit(OpCodes.Ret);
+                    platformChecks++;
+                }
             }
 
             if (type.FullName == "Ro3Emu.ClientHooks.GraphicsEnhancer" && method.Name == "PatchLuaQuality" && method.HasBody)
