@@ -21,6 +21,16 @@ namespace Ro3Ios.Shell
 
         private static readonly Type CameraData = Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
         private static readonly PropertyInfo RenderPost = CameraData?.GetProperty("renderPostProcessing");
+        private static readonly PropertyInfo Antialiasing = CameraData?.GetProperty("antialiasing");
+        private static readonly PropertyInfo Dithering = CameraData?.GetProperty("dithering");
+        private static readonly PropertyInfo ReqDepth = CameraData?.GetProperty("requiresDepthTexture");
+        private static readonly PropertyInfo ReqColor = CameraData?.GetProperty("requiresColorTexture");
+        private static readonly Type UrpAssetType = Type.GetType("UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset, Unity.RenderPipelines.Universal.Runtime");
+        private static readonly PropertyInfo UrpSupportsHdr = UrpAssetType?.GetProperty("supportsHDR");
+        private static readonly PropertyInfo UrpRenderScale = UrpAssetType?.GetProperty("renderScale");
+        private static readonly PropertyInfo UrpUpscaling = UrpAssetType?.GetProperty("upscalingFilter");
+        private static readonly PropertyInfo UrpMsaa = UrpAssetType?.GetProperty("msaaSampleCount");
+        private static int _lastSanitizedUrpId;
 
         public static void Install()
         {
@@ -48,6 +58,7 @@ namespace Ro3Ios.Shell
             Ro3Ios.Hooks.Materials.Fix = Fix;
             Ro3Ios.Hooks.Materials.FixPipelineAsset(GraphicsSettings.renderPipelineAsset);
             SceneManager.sceneLoaded += OnSceneLoaded;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
 
             Debug.Log($"[Ro3Ios.ShaderFixer] {_ours.Count} replacement shaders loaded; Metal material hooks + post-processing guard installed");
         }
@@ -55,6 +66,13 @@ namespace Ro3Ios.Shell
         private void OnDestroy()
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
+        {
+            SanitizePipelineAsset();
+            SanitizeCamera(cam);
         }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -83,18 +101,47 @@ namespace Ro3Ios.Shell
             }
         }
 
+        private static void SanitizePipelineAsset()
+        {
+            var asset = GraphicsSettings.renderPipelineAsset;
+            if (asset == null) return;
+            Ro3Ios.Hooks.Materials.FixPipelineAsset(asset);
+            if (UrpAssetType == null || !UrpAssetType.IsInstanceOfType(asset)) return;
+            int id = asset.GetInstanceID();
+            if (_lastSanitizedUrpId != id)
+            {
+                _lastSanitizedUrpId = id;
+                Debug.Log("[Ro3Ios.ShaderFixer] Enforcing Metal-safe URP settings (HDR off, renderScale=1, no FSR/MSAA)");
+            }
+            if (UrpSupportsHdr != null && (bool)UrpSupportsHdr.GetValue(asset)) UrpSupportsHdr.SetValue(asset, false);
+            if (UrpRenderScale != null && Math.Abs((float)UrpRenderScale.GetValue(asset) - 1f) > 0.01f) UrpRenderScale.SetValue(asset, 1f);
+            if (UrpUpscaling != null && Convert.ToInt32(UrpUpscaling.GetValue(asset)) != 0) UrpUpscaling.SetValue(asset, Enum.ToObject(UrpUpscaling.PropertyType, 0));
+            if (UrpMsaa != null && (int)UrpMsaa.GetValue(asset) != 1) UrpMsaa.SetValue(asset, 1);
+        }
+
+        private static void SanitizeCamera(Camera cam)
+        {
+            if (cam == null || CameraData == null) return;
+            var data = cam.GetComponent(CameraData);
+            if (data == null) return;
+            if (RenderPost != null && (bool)RenderPost.GetValue(data)) RenderPost.SetValue(data, false);
+            if (Antialiasing != null && Convert.ToInt32(Antialiasing.GetValue(data)) != 0) Antialiasing.SetValue(data, Enum.ToObject(Antialiasing.PropertyType, 0));
+            if (Dithering != null && (bool)Dithering.GetValue(data)) Dithering.SetValue(data, false);
+            if (ReqDepth != null && (bool)ReqDepth.GetValue(data)) ReqDepth.SetValue(data, false);
+            if (ReqColor != null && (bool)ReqColor.GetValue(data)) ReqColor.SetValue(data, false);
+        }
+
         private static void DisablePostProcessing()
         {
-            if (RenderPost == null) return;
+            SanitizePipelineAsset();
+            if (CameraData == null) return;
             foreach (var cam in Camera.allCameras)
-            {
-                if (cam == null) continue;
-                var data = cam.GetComponent(CameraData);
-                if (data != null && (bool)RenderPost.GetValue(data))
-                {
-                    RenderPost.SetValue(data, false);
-                }
-            }
+                SanitizeCamera(cam);
+        }
+
+        private void LateUpdate()
+        {
+            DisablePostProcessing();
         }
 
         private void Update()

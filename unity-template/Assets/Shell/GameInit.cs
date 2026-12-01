@@ -50,7 +50,9 @@ namespace Ro3Ios.Shell
         {
             Debug.Log("[Ro3Ios.GameInit] Initializing iOS subsystems...");
 
+            PlayerPrefs.SetInt("Ro3Emu.GraphicsPreset", 0);
             InitTextMeshPro();
+            InitUIAnimationSettings();
             ShaderFixer.Install();
 
             var eventSystem = Type.GetType("UnityEngine.EventSystems.EventSystem, UnityEngine.UI");
@@ -124,13 +126,16 @@ namespace Ro3Ios.Shell
 
                 var fontType = Type.GetType("TMPro.TMP_FontAsset, Unity.TextMeshPro");
                 var createFont = fontType?.GetMethod("CreateFontAsset", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Font) }, null);
-                var osFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf") ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
+                var osFont = Font.CreateDynamicFontFromOSFont(new[] { "HelveticaNeue", "Helvetica", "Arial", "PingFangSC-Regular" }, 32)
+                             ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")
+                             ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
                 if (createFont != null && osFont != null)
                 {
-                    var tmpFont = createFont.Invoke(null, new object[] { osFont });
+                    var tmpFont = createFont.Invoke(null, new object[] { osFont }) as UnityEngine.Object;
                     if (tmpFont != null)
                     {
-                        UnityEngine.Object.DontDestroyOnLoad((UnityEngine.Object)tmpFont);
+                        tmpFont.name = "LiberationSans SDF";
+                        UnityEngine.Object.DontDestroyOnLoad(tmpFont);
                         SetField("m_defaultFontAsset", tmpFont);
                     }
                 }
@@ -141,6 +146,34 @@ namespace Ro3Ios.Shell
             catch (Exception ex)
             {
                 Debug.LogWarning("[Ro3Ios.GameInit] InitTextMeshPro: " + ex.Message);
+            }
+        }
+
+        private static void InitUIAnimationSettings()
+        {
+            try
+            {
+                var settingsType = Type.GetType("UIAnimationSettings, UIAnimation.Runtime");
+                if (settingsType == null) return;
+
+                var instField = settingsType.GetField("_instance", BindingFlags.NonPublic | BindingFlags.Static);
+                if (instField?.GetValue(null) != null) return;
+
+                var loaded = Resources.Load("UIAnimationSettings");
+                if (loaded != null)
+                {
+                    instField?.SetValue(null, loaded);
+                    return;
+                }
+
+                var settings = ScriptableObject.CreateInstance(settingsType);
+                UnityEngine.Object.DontDestroyOnLoad(settings);
+                instField?.SetValue(null, settings);
+                Debug.Log("[Ro3Ios.GameInit] Initialized fallback UIAnimationSettings");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[Ro3Ios.GameInit] InitUIAnimationSettings: " + ex.Message);
             }
         }
     }

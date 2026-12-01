@@ -37,22 +37,56 @@ public static class Materials
         }
     }
 
+    private static readonly HashSet<int> DisabledFeatures = new HashSet<int>();
+
+    private static bool IsRendererFeature(Type t)
+    {
+        for (; t != null; t = t.BaseType)
+        {
+            if (t.FullName == "UnityEngine.Rendering.Universal.ScriptableRendererFeature" ||
+                t.Name == "ScriptableRendererFeature")
+                return true;
+        }
+        return false;
+    }
+
+    private static void TryDisableFeature(ScriptableObject feature, string reason)
+    {
+        if (feature == null) return;
+        if (!DisabledFeatures.Add(feature.GetInstanceID())) return;
+        try
+        {
+            var setActive = feature.GetType().GetMethod("SetActive", BindingFlags.Instance | BindingFlags.Public);
+            if (setActive != null)
+            {
+                setActive.Invoke(feature, new object[] { false });
+                Debug.Log($"[Ro3Ios] disabled renderer feature {feature.name} ({feature.GetType().Name}): {reason}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[Ro3Ios] SetActive(false) failed on {feature.name}: {ex.Message}");
+        }
+    }
+
     public static void FixPipelineAsset(object root)
     {
         if (root == null || Remap == null) return;
         string ns = root.GetType().Namespace ?? "";
         if (!ns.StartsWith("UnityEngine.Rendering") && !ns.StartsWith("HappyEngine")) return;
         var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        int replaced = WalkScriptableShaders(root, visited, 0);
+        int replaced = WalkScriptableShaders(root, visited, 0, null);
         if (replaced > 0)
             Debug.Log($"[Ro3Ios] remapped {replaced} shader refs on {root.GetType().Name}");
     }
 
-    private static int WalkScriptableShaders(object obj, HashSet<object> visited, int depth)
+    private static int WalkScriptableShaders(object obj, HashSet<object> visited, int depth, ScriptableObject currentFeature)
     {
         if (obj == null || depth > 5 || !visited.Add(obj)) return 0;
         var type = obj.GetType();
         if (type.IsPrimitive || type.IsEnum || type == typeof(string)) return 0;
+        if (obj is ScriptableObject so && IsRendererFeature(type))
+            currentFeature = so;
 
         int count = 0;
         if (obj is Array arr)
@@ -64,12 +98,14 @@ public static class Materials
                 {
                     var s = arr.GetValue(i) as Shader;
                     var r = RemapShader(s);
-                    if (r != null && r != s) { arr.SetValue(r, i); count++; }
+                    if (r != null && r != s) { arr.SetValue(r, i); count++; s = r; }
+                    if (currentFeature != null && s != null && !s.isSupported)
+                        TryDisableFeature(currentFeature, "unsupported shader " + s.name);
                 }
             }
             else if (elem != null && !elem.IsPrimitive && !elem.IsEnum && elem != typeof(string))
             {
-                foreach (var item in arr) count += WalkScriptableShaders(item, visited, depth + 1);
+                foreach (var item in arr) count += WalkScriptableShaders(item, visited, depth + 1, currentFeature);
             }
             return count;
         }
@@ -82,11 +118,13 @@ public static class Materials
                 if (item is Shader s)
                 {
                     var r = RemapShader(s);
-                    if (r != null && r != s) { list[i] = r; count++; }
+                    if (r != null && r != s) { list[i] = r; count++; s = r; }
+                    if (currentFeature != null && s != null && !s.isSupported)
+                        TryDisableFeature(currentFeature, "unsupported shader " + s.name);
                 }
                 else
                 {
-                    count += WalkScriptableShaders(item, visited, depth + 1);
+                    count += WalkScriptableShaders(item, visited, depth + 1, currentFeature);
                 }
             }
             return count;
@@ -103,19 +141,37 @@ public static class Materials
                 {
                     var s = f.GetValue(obj) as Shader;
                     var r = RemapShader(s);
-                    if (r != null && r != s) { f.SetValue(obj, r); count++; }
+                    if (r != null && r != s) { f.SetValue(obj, r); count++; s = r; }
+                    if (currentFeature != null && s != null && !s.isSupported)
+                        TryDisableFeature(currentFeature, "unsupported shader " + s.name);
                 }
                 else if (ft == typeof(Material))
                 {
                     var m = f.GetValue(obj) as Material;
-                    if (m != null) Fix?.Invoke(m);
+                    if (m != null)
+                    {
+                        Fix?.Invoke(m);
+                        if (currentFeature != null && m.shader != null && !m.shader.isSupported)
+                            TryDisableFeature(currentFeature, "unsupported material shader " + m.shader.name);
+                    }
+                }
+                else if (ft == typeof(ComputeShader))
+                {
+                    var cs = f.GetValue(obj) as ComputeShader;
+                    if (currentFeature != null && cs != null)
+                    {
+                        bool supported = false;
+                        try { supported = cs.IsSupported(0); } catch { supported = false; }
+                        if (!supported)
+                            TryDisableFeature(currentFeature, "unsupported compute shader " + cs.name);
+                    }
                 }
                 else if (!ft.IsPrimitive && !ft.IsEnum && ft != typeof(string) &&
                          (!typeof(UnityEngine.Object).IsAssignableFrom(ft) || typeof(ScriptableObject).IsAssignableFrom(ft)))
                 {
                     var val = f.GetValue(obj);
                     if (val != null && !(val is UnityEngine.Object uo && uo == null))
-                        count += WalkScriptableShaders(val, visited, depth + 1);
+                        count += WalkScriptableShaders(val, visited, depth + 1, currentFeature);
                 }
             }
         }

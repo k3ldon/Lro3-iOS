@@ -31,6 +31,8 @@ var unityPc = hooks.MainModule.GetType("Ro3Ios.Hooks.Platform").Methods.Single(m
 var luaLog = hooks.MainModule.GetType("Ro3Ios.Hooks.Platform").Methods.Single(m => m.Name == "LuaLog");
 var fixLoaded = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Single(m => m.Name == "FixLoaded");
 var fixInstance = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Single(m => m.Name == "FixInstance");
+var copyToAtlas = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "CopyToAtlas");
+var clearAtlas = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "ClearAtlas");
 
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(managed);
@@ -226,6 +228,77 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                         ins.Operand = null;
                         platformChecks++;
                     }
+                }
+            }
+
+            if (type.FullName == "Obf_H.Obf_pC" && method.Name == "Obf_sGA" && method.HasBody)
+            {
+                // Source sprites from PC bundles are DXT5/DXT1 while atlas is RGBA32 on iOS Metal.
+                // Route through Ro3Ios.Hooks.Textures.CopyToAtlas (GPU Blit -> CopyTexture fallback).
+                FieldReference? dstField = null;
+                foreach (var m2 in type.Methods)
+                {
+                    if (m2.Body == null) continue;
+                    foreach (var ins in m2.Body.Instructions)
+                        if (ins.Operand is FieldReference fr && fr.Name == "Obf_hbA")
+                        { dstField = fr; break; }
+                    if (dstField != null) break;
+                }
+                if (dstField != null)
+                {
+                    method.Body.ExceptionHandlers.Clear();
+                    method.Body.Variables.Clear();
+                    method.Body.Instructions.Clear();
+                    var il = method.Body.GetILProcessor();
+                    il.Append(il.Create(OpCodes.Ldarg_1));
+                    il.Append(il.Create(OpCodes.Ldarg_2));
+                    il.Append(il.Create(OpCodes.Ldarg_3));
+                    il.Append(il.Create(OpCodes.Ldarg_S, method.Parameters[3]));
+                    il.Append(il.Create(OpCodes.Ldarg_0));
+                    il.Append(il.Create(OpCodes.Ldfld, dstField));
+                    il.Append(il.Create(OpCodes.Call, asm.MainModule.ImportReference(copyToAtlas)));
+                    il.Append(il.Create(OpCodes.Ret));
+                    platformChecks++;
+                }
+            }
+
+            if (type.FullName == "Obf_H.Obf_OC`1" && method.Name == "Obf_PGA" && method.HasBody)
+            {
+                int stlocIdx = -1;
+                for (int i = 0; i < method.Body.Instructions.Count; i++)
+                    if (method.Body.Instructions[i].OpCode == OpCodes.Stloc_0) { stlocIdx = i; break; }
+                if (stlocIdx >= 0)
+                {
+                    while (method.Body.Instructions.Count > stlocIdx + 1)
+                        method.Body.Instructions.RemoveAt(method.Body.Instructions.Count - 1);
+                    method.Body.ExceptionHandlers.Clear();
+                    var il = method.Body.GetILProcessor();
+                    il.Append(il.Create(OpCodes.Ldarg_1));
+                    il.Append(il.Create(OpCodes.Ldloc_0));
+                    il.Append(il.Create(OpCodes.Call, asm.MainModule.ImportReference(clearAtlas)));
+                    il.Append(il.Create(OpCodes.Ret));
+                    platformChecks++;
+                }
+            }
+
+            if (type.FullName == "Ro3Emu.ClientHooks.GraphicsEnhancer" && method.HasBody)
+            {
+                if (method.Name is "MaintainPipeline" or "ApplyUrpSettings" or "ApplyCameraSettings" or "ApplyPostEffects")
+                {
+                    method.Body.ExceptionHandlers.Clear();
+                    method.Body.Variables.Clear();
+                    method.Body.Instructions.Clear();
+                    method.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
+                    platformChecks++;
+                }
+                else if (method.Name == "DetectDefaultPreset")
+                {
+                    method.Body.ExceptionHandlers.Clear();
+                    method.Body.Variables.Clear();
+                    method.Body.Instructions.Clear();
+                    method.Body.Instructions.Add(Instruction.Create(OpCodes.Ldc_I4_0));
+                    method.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
+                    platformChecks++;
                 }
             }
 
