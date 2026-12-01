@@ -1,4 +1,7 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace Ro3Ios.Hooks;
@@ -9,7 +12,13 @@ public static class Materials
     public static Action<Material> Fix { get; set; }
 
     private static readonly Type Graphic = Type.GetType("UnityEngine.UI.Graphic, UnityEngine.UI");
-    private static readonly System.Reflection.PropertyInfo GraphicMaterial = Graphic?.GetProperty("material");
+    private static readonly PropertyInfo GraphicMaterial = Graphic?.GetProperty("material");
+
+    public static Shader RemapShader(Shader shader)
+    {
+        if (shader == null) return null;
+        return Remap?.Invoke(shader) ?? shader;
+    }
 
     public static void FixLoaded(object asset)
     {
@@ -17,6 +26,7 @@ public static class Materials
         try
         {
             if (asset is Material material) { Fix(material); return; }
+            if (asset is ScriptableObject so) { FixPipelineAsset(so); return; }
             if (!(asset is GameObject prefab)) return;
             Clicks.EnableDeadClickTargets(prefab);
             FixObject(prefab);
@@ -25,6 +35,98 @@ public static class Materials
         {
             Debug.LogWarning($"[Ro3Ios] material fix on load failed: {e.Message}");
         }
+    }
+
+    public static void FixPipelineAsset(object root)
+    {
+        if (root == null || Remap == null) return;
+        string ns = root.GetType().Namespace ?? "";
+        if (!ns.StartsWith("UnityEngine.Rendering") && !ns.StartsWith("HappyEngine")) return;
+        var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        int replaced = WalkScriptableShaders(root, visited, 0);
+        if (replaced > 0)
+            Debug.Log($"[Ro3Ios] remapped {replaced} shader refs on {root.GetType().Name}");
+    }
+
+    private static int WalkScriptableShaders(object obj, HashSet<object> visited, int depth)
+    {
+        if (obj == null || depth > 5 || !visited.Add(obj)) return 0;
+        var type = obj.GetType();
+        if (type.IsPrimitive || type.IsEnum || type == typeof(string)) return 0;
+
+        int count = 0;
+        if (obj is Array arr)
+        {
+            var elem = type.GetElementType();
+            if (elem == typeof(Shader))
+            {
+                for (int i = 0; i < arr.Length; i++)
+                {
+                    var s = arr.GetValue(i) as Shader;
+                    var r = RemapShader(s);
+                    if (r != null && r != s) { arr.SetValue(r, i); count++; }
+                }
+            }
+            else if (elem != null && !elem.IsPrimitive && !elem.IsEnum && elem != typeof(string))
+            {
+                foreach (var item in arr) count += WalkScriptableShaders(item, visited, depth + 1);
+            }
+            return count;
+        }
+
+        if (obj is IList list)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                var item = list[i];
+                if (item is Shader s)
+                {
+                    var r = RemapShader(s);
+                    if (r != null && r != s) { list[i] = r; count++; }
+                }
+                else
+                {
+                    count += WalkScriptableShaders(item, visited, depth + 1);
+                }
+            }
+            return count;
+        }
+
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        for (var t = type; t != null && t != typeof(ScriptableObject) && t != typeof(UnityEngine.Object) && t != typeof(object); t = t.BaseType)
+        {
+            foreach (var f in t.GetFields(flags))
+            {
+                if (f.IsInitOnly || f.IsLiteral) continue;
+                var ft = f.FieldType;
+                if (ft == typeof(Shader))
+                {
+                    var s = f.GetValue(obj) as Shader;
+                    var r = RemapShader(s);
+                    if (r != null && r != s) { f.SetValue(obj, r); count++; }
+                }
+                else if (ft == typeof(Material))
+                {
+                    var m = f.GetValue(obj) as Material;
+                    if (m != null) Fix?.Invoke(m);
+                }
+                else if (!ft.IsPrimitive && !ft.IsEnum && ft != typeof(string) &&
+                         (!typeof(UnityEngine.Object).IsAssignableFrom(ft) || typeof(ScriptableObject).IsAssignableFrom(ft)))
+                {
+                    var val = f.GetValue(obj);
+                    if (val != null && !(val is UnityEngine.Object uo && uo == null))
+                        count += WalkScriptableShaders(val, visited, depth + 1);
+                }
+            }
+        }
+        return count;
+    }
+
+    private sealed class ReferenceEqualityComparer : IEqualityComparer<object>
+    {
+        public static readonly ReferenceEqualityComparer Instance = new ReferenceEqualityComparer();
+        bool IEqualityComparer<object>.Equals(object x, object y) => ReferenceEquals(x, y);
+        int IEqualityComparer<object>.GetHashCode(object obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     public static void FixInstance(object instance)

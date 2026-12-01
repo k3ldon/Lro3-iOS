@@ -157,10 +157,11 @@ public static class Bundles
 
         if (totalSize <= 32 || actualOffset + totalSize > fileLen) return false;
 
-        if ((flags & 0x200u) != 0)
-        {
-            p = (p + 15) & ~15;
-        }
+            // UnityFS v7+ always 16-byte aligns header end even without flag 0x200 (e.g. flags=0xc2).
+            if (bundleVer >= 7 || (flags & 0x200u) != 0)
+            {
+                p = (p + 15) & ~15;
+            }
 
         uint comp = flags & 0x3Fu;
         bool atEnd = (flags & 0x80u) != 0;

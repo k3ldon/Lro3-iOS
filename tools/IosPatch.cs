@@ -7,7 +7,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Linq;
 
 var managed = args[0];
 var hooksPath = args[1];
@@ -27,6 +26,7 @@ var bundleHooks = hooks.MainModule.GetType("Ro3Ios.Hooks.Bundles").Methods.Where
 var shaderFind = hooks.MainModule.GetType("Ro3Ios.Hooks.Shaders").Methods.Single(m => m.Name == "Find");
 var materialCreate = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Single(m => m.Name == "Create");
 var materialCopy = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Single(m => m.Name == "Copy");
+var remapShader = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Single(m => m.Name == "RemapShader");
 var unityPc = hooks.MainModule.GetType("Ro3Ios.Hooks.Platform").Methods.Single(m => m.Name == "UnityPc");
 var luaLog = hooks.MainModule.GetType("Ro3Ios.Hooks.Platform").Methods.Single(m => m.Name == "LuaLog");
 var fixLoaded = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Single(m => m.Name == "FixLoaded");
@@ -178,6 +178,21 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 }
             }
 
+            if (type.FullName == "Obf_H.Obf_tC" && method.Name == "Obf_ahA" && method.HasBody)
+            {
+                // MeshUITextureAtlas defaults to DXT5 (12) which is unsupported on iOS Metal; use RGBA32 (4).
+                foreach (var ins in method.Body.Instructions)
+                {
+                    if ((ins.OpCode == OpCodes.Ldc_I4_S && ins.Operand is sbyte sb && sb == 12) ||
+                        (ins.OpCode == OpCodes.Ldc_I4 && ins.Operand is int iv && iv == 12))
+                    {
+                        ins.OpCode = OpCodes.Ldc_I4_4;
+                        ins.Operand = null;
+                        platformChecks++;
+                    }
+                }
+            }
+
             if (type.FullName == "Ro3Emu.ClientHooks.GraphicsEnhancer" && method.Name == "PatchLuaQuality" && method.HasBody)
             {
                 // The method re-runs every second from the Lua quality controller; the success Debug::Log is spam.
@@ -249,6 +264,61 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
     asm.Write(mem);
     rewritten.Add((file, mem.ToArray()));
     Console.WriteLine($"[IosPatch] {name}: __Internal={staticInternal}, winStubs={windowsCalls}, streamingAssets={redirected}, bundles={bundleLoads}, shaders={shaderFinds}");
+}
+
+// Also patch CoreUtils.CreateEngineMaterial & Blitter.Initialize in Unity.RenderPipelines.Core.Runtime.dll
+// so URP's FinalBlitPass & Blitter receive Metal-ported shaders BEFORE caching pass indices / LocalKeywords.
+var coreRpPath = Path.Combine(managed, "Unity.RenderPipelines.Core.Runtime.dll");
+if (File.Exists(coreRpPath))
+{
+    using var coreAsm = AssemblyDefinition.ReadAssembly(new MemoryStream(File.ReadAllBytes(coreRpPath)), new ReaderParameters { AssemblyResolver = resolver });
+    var coreMod = coreAsm.MainModule;
+    var remapRef = coreMod.ImportReference(remapShader);
+    var findRef = coreMod.ImportReference(shaderFind);
+
+    var coreUtils = coreMod.GetType("UnityEngine.Rendering.CoreUtils");
+    if (coreUtils != null)
+    {
+        var createStr = coreUtils.Methods.FirstOrDefault(m => m.Name == "CreateEngineMaterial" && m.Parameters.Count == 1 && m.Parameters[0].ParameterType.FullName == "System.String");
+        if (createStr != null && createStr.HasBody)
+        {
+            foreach (var ins in createStr.Body.Instructions)
+                if (ins.OpCode == OpCodes.Call && ins.Operand is MethodReference mr && mr.DeclaringType.FullName == "UnityEngine.Shader" && mr.Name == "Find")
+                    ins.Operand = findRef;
+        }
+        var createShd = coreUtils.Methods.FirstOrDefault(m => m.Name == "CreateEngineMaterial" && m.Parameters.Count == 1 && m.Parameters[0].ParameterType.FullName == "UnityEngine.Shader");
+        if (createShd != null && createShd.HasBody && !createShd.Body.Instructions.Any(i => i.Operand is MethodReference mr && mr.Name == "RemapShader"))
+        {
+            createShd.Body.SimplifyMacros();
+            var il = createShd.Body.GetILProcessor();
+            var first = createShd.Body.Instructions[0];
+            il.InsertBefore(first, il.Create(OpCodes.Ldarg, createShd.Parameters[0]));
+            il.InsertBefore(first, il.Create(OpCodes.Call, remapRef));
+            il.InsertBefore(first, il.Create(OpCodes.Starg, createShd.Parameters[0]));
+            createShd.Body.OptimizeMacros();
+        }
+    }
+
+    var blitter = coreMod.GetType("UnityEngine.Rendering.Blitter");
+    var init = blitter?.Methods.FirstOrDefault(m => m.Name == "Initialize" && m.Parameters.Count == 2);
+    if (init != null && init.HasBody && !init.Body.Instructions.Any(i => i.Operand is MethodReference mr && mr.Name == "RemapShader"))
+    {
+        init.Body.SimplifyMacros();
+        var il = init.Body.GetILProcessor();
+        var first = init.Body.Instructions[0];
+        il.InsertBefore(first, il.Create(OpCodes.Ldarg, init.Parameters[0]));
+        il.InsertBefore(first, il.Create(OpCodes.Call, remapRef));
+        il.InsertBefore(first, il.Create(OpCodes.Starg, init.Parameters[0]));
+        il.InsertBefore(first, il.Create(OpCodes.Ldarg, init.Parameters[1]));
+        il.InsertBefore(first, il.Create(OpCodes.Call, remapRef));
+        il.InsertBefore(first, il.Create(OpCodes.Starg, init.Parameters[1]));
+        init.Body.OptimizeMacros();
+    }
+
+    var coreMem = new MemoryStream();
+    coreAsm.Write(coreMem);
+    rewritten.Add((coreRpPath, coreMem.ToArray()));
+    Console.WriteLine("[IosPatch] Unity.RenderPipelines.Core.Runtime.dll: patched CoreUtils.CreateEngineMaterial & Blitter.Initialize");
 }
 
 resolver.Dispose();

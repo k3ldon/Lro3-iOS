@@ -45,6 +45,11 @@ namespace Ro3Ios.Editor
             PlayerSettings.bundleVersion = GetArg("-ro3Version", "1.0.0");
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.ro3emu.client");
             PlayerSettings.productName = "Lagnarok RO3";
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
 
             string[] scenes = { "Assets/Shell/Startup.unity" };
             if (!File.Exists(scenes[0]))

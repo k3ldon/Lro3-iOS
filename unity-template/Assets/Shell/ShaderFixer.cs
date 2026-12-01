@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace Ro3Ios.Shell
@@ -45,6 +46,7 @@ namespace Ro3Ios.Shell
 
             Ro3Ios.Hooks.Materials.Remap = Replacement;
             Ro3Ios.Hooks.Materials.Fix = Fix;
+            Ro3Ios.Hooks.Materials.FixPipelineAsset(GraphicsSettings.renderPipelineAsset);
             SceneManager.sceneLoaded += OnSceneLoaded;
 
             Debug.Log($"[Ro3Ios.ShaderFixer] {_ours.Count} replacement shaders loaded; Metal material hooks + post-processing guard installed");
@@ -57,6 +59,7 @@ namespace Ro3Ios.Shell
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            Ro3Ios.Hooks.Materials.FixPipelineAsset(GraphicsSettings.renderPipelineAsset);
             DisablePostProcessing();
 
             if (RenderSettings.skybox != null && RenderSettings.skybox.shader != null &&
