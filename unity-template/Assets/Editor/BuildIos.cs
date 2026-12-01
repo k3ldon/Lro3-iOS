@@ -65,6 +65,23 @@ namespace Ro3Ios.Editor
                 }
             }
 
+            // The game ships UnityEngine.InputSystem (InputSystemUIInputModule on GameMain):
+            // enable Both old Input Manager and new Input System so iOS Touchscreen events reach UI.
+            var projSettings = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+            if (projSettings != null && projSettings.Length > 0)
+            {
+                var pso = new SerializedObject(projSettings[0]);
+                var activeInput = pso.FindProperty("activeInputHandler");
+                if (activeInput != null)
+                {
+                    int prev = activeInput.intValue;
+                    activeInput.intValue = 2; // Both
+                    pso.ApplyModifiedProperties();
+                    AssetDatabase.SaveAssets();
+                    Debug.Log($"[Ro3Ios.Build] Set ProjectSettings.activeInputHandler = 2 (was {prev})");
+                }
+            }
+
             string[] scenes = { "Assets/Shell/Startup.unity" };
             if (!File.Exists(scenes[0]))
             {
@@ -257,13 +274,16 @@ namespace Ro3Ios.Editor
                 }
             }
 
-            string ttfSrc = Path.Combine(third, "tmpess-out", "Assets", "TextMesh Pro", "Resources", "Fonts & Materials", "LiberationSans.ttf");
-            if (File.Exists(ttfSrc))
+            string tmpRoot = Path.Combine(third, "tmpess-out");
+            var ttfHits = Directory.Exists(tmpRoot)
+                ? Directory.GetFiles(tmpRoot, "LiberationSans.ttf", SearchOption.AllDirectories)
+                : Array.Empty<string>();
+            if (ttfHits.Length > 0)
             {
                 string fontDst = "Assets/Shell/Resources/Fonts & Materials/LiberationSans.ttf";
                 Directory.CreateDirectory(Path.GetDirectoryName(fontDst));
-                File.Copy(ttfSrc, fontDst, true);
-                Debug.Log("[Ro3Ios.Build] Installed LiberationSans.ttf for TMP fallback");
+                File.Copy(ttfHits[0], fontDst, true);
+                Debug.Log($"[Ro3Ios.Build] Installed LiberationSans.ttf from {ttfHits[0]}");
             }
             Debug.Log($"[Ro3Ios.Build] Prepared {builtinCount} built-in shaders and {tmpCount} TMP shaders");
 

@@ -65,6 +65,16 @@ namespace Ro3Ios.Shell
                 es.AddComponent(eventSystem);
                 if (inputModule != null) es.AddComponent(inputModule);
                 UnityEngine.Object.DontDestroyOnLoad(es);
+                UnityEngine.SceneManagement.SceneManager.sceneLoaded += (_, __) =>
+                {
+                    if (es == null) return;
+                    var all = UnityEngine.Object.FindObjectsOfType(eventSystem);
+                    if (all != null && all.Length > 1)
+                    {
+                        UnityEngine.Object.Destroy(es);
+                        Debug.Log("[Ro3Ios.GameInit] Removed bootstrap EventSystem in favor of scene EventSystem");
+                    }
+                };
             }
 
             Debug.Log("[Ro3Ios] Starting game: creating Startup GameObject with Ro3Startup component");

@@ -88,6 +88,33 @@ namespace Ro3Ios.Shell
                     + $"hdr={cam.allowHDR} type={P("renderType")} post={P("renderPostProcessing")} depthTex={P("requiresDepthTexture")} colorTex={P("requiresColorTexture")}");
                 if (cam.enabled && cam.gameObject.activeInHierarchy) LogRendererFeatures(cam);
             }
+            DumpInput();
+        }
+
+        private static void DumpInput()
+        {
+            var esType = Type.GetType("UnityEngine.EventSystems.EventSystem, UnityEngine.UI");
+            if (esType != null)
+            {
+                var allEs = Resources.FindObjectsOfTypeAll(esType);
+                var cur = esType.GetProperty("current")?.GetValue(null) as UnityEngine.Object;
+                var mod = cur != null ? esType.GetProperty("currentInputModule")?.GetValue(cur) as UnityEngine.Object : null;
+                Debug.Log($"[Ro3Ios] input EventSystem: current='{(cur ? cur.name : "null")}' module='{(mod ? mod.GetType().Name : "null")}' totalInMem={(allEs != null ? allEs.Length : 0)}");
+            }
+            var isType = Type.GetType("UnityEngine.InputSystem.InputSystem, Unity.InputSystem");
+            if (isType != null)
+            {
+                var devs = isType.GetProperty("devices")?.GetValue(null) as System.Collections.IEnumerable;
+                var list = new System.Collections.Generic.List<string>();
+                if (devs != null)
+                    foreach (var d in devs)
+                    {
+                        var name = d.GetType().GetProperty("name")?.GetValue(d);
+                        var enabled = d.GetType().GetProperty("enabled")?.GetValue(d);
+                        list.Add($"{name}(enabled={enabled})");
+                    }
+                Debug.Log($"[Ro3Ios] input InputSystem.devices=[{string.Join(", ", list)}] touchSupported={Input.touchSupported}");
+            }
         }
 
         private static void LogRendererFeatures(Camera cam)
