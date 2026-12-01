@@ -105,12 +105,12 @@ namespace Ro3Ios.Shell
         {
             var asset = GraphicsSettings.renderPipelineAsset;
             if (asset == null) return;
-            Ro3Ios.Hooks.Materials.FixPipelineAsset(asset);
             if (UrpAssetType == null || !UrpAssetType.IsInstanceOfType(asset)) return;
             int id = asset.GetInstanceID();
             if (_lastSanitizedUrpId != id)
             {
                 _lastSanitizedUrpId = id;
+                Ro3Ios.Hooks.Materials.FixPipelineAsset(asset);
                 Debug.Log("[Ro3Ios.ShaderFixer] Enforcing Metal-safe URP settings (HDR off, renderScale=1, no FSR/MSAA)");
             }
             if (UrpSupportsHdr != null && (bool)UrpSupportsHdr.GetValue(asset)) UrpSupportsHdr.SetValue(asset, false);

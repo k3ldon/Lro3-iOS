@@ -37,6 +37,7 @@ public static class Materials
         }
     }
 
+    private static readonly HashSet<int> FixedPipelines = new HashSet<int>();
     private static readonly HashSet<int> DisabledFeatures = new HashSet<int>();
 
     private static bool IsRendererFeature(Type t)
@@ -47,6 +48,22 @@ public static class Materials
                 t.Name == "ScriptableRendererFeature")
                 return true;
         }
+        return false;
+    }
+
+    private static bool ShouldSkipFieldType(Type ft)
+    {
+        if (ft == null || ft.IsPrimitive || ft.IsEnum || ft.IsPointer || ft.IsByRef) return true;
+        if (ft == typeof(string) || ft == typeof(IntPtr) || ft == typeof(UIntPtr)) return true;
+        if (typeof(Delegate).IsAssignableFrom(ft)) return true;
+        if (typeof(System.Reflection.MemberInfo).IsAssignableFrom(ft)) return true;
+        string full = ft.FullName ?? "";
+        if (full.StartsWith("Unity.Collections.") || full.StartsWith("System.")) return true;
+        if (full.Contains("ScriptableRenderPass") || full.Contains("CommandBuffer") ||
+            full.Contains("RTHandle") || full.Contains("RenderTarget") ||
+            full.Contains("GraphicsBuffer") || full.Contains("ComputeBuffer") ||
+            full.Contains("ProfilingSampler"))
+            return true;
         return false;
     }
 
@@ -74,6 +91,7 @@ public static class Materials
         if (root == null || Remap == null) return;
         string ns = root.GetType().Namespace ?? "";
         if (!ns.StartsWith("UnityEngine.Rendering") && !ns.StartsWith("HappyEngine")) return;
+        if (root is UnityEngine.Object uo && !FixedPipelines.Add(uo.GetInstanceID())) return;
         var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
         int replaced = WalkScriptableShaders(root, visited, 0, null);
         if (replaced > 0)
@@ -82,9 +100,10 @@ public static class Materials
 
     private static int WalkScriptableShaders(object obj, HashSet<object> visited, int depth, ScriptableObject currentFeature)
     {
-        if (obj == null || depth > 5 || !visited.Add(obj)) return 0;
+        if (obj == null || depth > 5) return 0;
         var type = obj.GetType();
-        if (type.IsPrimitive || type.IsEnum || type == typeof(string)) return 0;
+        if (ShouldSkipFieldType(type)) return 0;
+        if (!type.IsValueType && !visited.Add(obj)) return 0;
         if (obj is ScriptableObject so && IsRendererFeature(type))
             currentFeature = so;
 
@@ -103,7 +122,7 @@ public static class Materials
                         TryDisableFeature(currentFeature, "unsupported shader " + s.name);
                 }
             }
-            else if (elem != null && !elem.IsPrimitive && !elem.IsEnum && elem != typeof(string))
+            else if (!ShouldSkipFieldType(elem))
             {
                 foreach (var item in arr) count += WalkScriptableShaders(item, visited, depth + 1, currentFeature);
             }
@@ -166,7 +185,7 @@ public static class Materials
                             TryDisableFeature(currentFeature, "unsupported compute shader " + cs.name);
                     }
                 }
-                else if (!ft.IsPrimitive && !ft.IsEnum && ft != typeof(string) &&
+                else if (!ShouldSkipFieldType(ft) &&
                          (!typeof(UnityEngine.Object).IsAssignableFrom(ft) || typeof(ScriptableObject).IsAssignableFrom(ft)))
                 {
                     var val = f.GetValue(obj);
