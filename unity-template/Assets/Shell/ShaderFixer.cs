@@ -10,7 +10,10 @@ namespace Ro3Ios.Shell
     public class ShaderFixer : MonoBehaviour
     {
         private static bool _installed;
+        internal static readonly Dictionary<int, string> OriginalShader = new Dictionary<int, string>();
+        internal static readonly Dictionary<string, string> OriginalShaderByName = new Dictionary<string, string>();
         private readonly Dictionary<string, Shader> _ours = new Dictionary<string, Shader>();
+        private readonly HashSet<string> _pcOnly = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> _reported = new HashSet<string>();
         private readonly HashSet<string> _errorMaterials = new HashSet<string>();
         private readonly HashSet<string> _lateReported = new HashSet<string>();
@@ -23,8 +26,6 @@ namespace Ro3Ios.Shell
         private static readonly PropertyInfo RenderPost = CameraData?.GetProperty("renderPostProcessing");
         private static readonly PropertyInfo Antialiasing = CameraData?.GetProperty("antialiasing");
         private static readonly PropertyInfo Dithering = CameraData?.GetProperty("dithering");
-        private static readonly PropertyInfo ReqDepth = CameraData?.GetProperty("requiresDepthTexture");
-        private static readonly PropertyInfo ReqColor = CameraData?.GetProperty("requiresColorTexture");
         private static readonly Type UrpAssetType = Type.GetType("UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset, Unity.RenderPipelines.Universal.Runtime");
         private static readonly PropertyInfo UrpSupportsHdr = UrpAssetType?.GetProperty("supportsHDR");
         private static readonly PropertyInfo UrpRenderScale = UrpAssetType?.GetProperty("renderScale");
@@ -49,6 +50,15 @@ namespace Ro3Ios.Shell
                 if (s != null && !_ours.ContainsKey(s.name))
                     _ours[s.name] = s;
             }
+            var d3dList = Resources.Load<TextAsset>("Ro3D3DShaders");
+            if (d3dList != null)
+            {
+                foreach (var line in d3dList.text.Split('\n'))
+                {
+                    var s = line.Trim();
+                    if (s.Length > 0 && !s.StartsWith("#")) _pcOnly.Add(s);
+                }
+            }
 
             _fallback = Shader.Find("Hidden/Ro3Ios/Fallback") ?? Shader.Find("UI/Default");
             _fallback3D = Shader.Find("Hidden/Ro3Ios/Fallback3D") ?? _fallback;
@@ -60,7 +70,7 @@ namespace Ro3Ios.Shell
             SceneManager.sceneLoaded += OnSceneLoaded;
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
 
-            Debug.Log($"[Ro3Ios.ShaderFixer] {_ours.Count} replacement shaders loaded; Metal material hooks + post-processing guard installed");
+            Debug.Log($"[Ro3Ios.ShaderFixer] {_ours.Count} replacement shaders + {_pcOnly.Count} PC-only shader names loaded; Metal hooks installed");
         }
 
         private void OnDestroy()
@@ -127,8 +137,6 @@ namespace Ro3Ios.Shell
             if (RenderPost != null && (bool)RenderPost.GetValue(data)) RenderPost.SetValue(data, false);
             if (Antialiasing != null && Convert.ToInt32(Antialiasing.GetValue(data)) != 0) Antialiasing.SetValue(data, Enum.ToObject(Antialiasing.PropertyType, 0));
             if (Dithering != null && (bool)Dithering.GetValue(data)) Dithering.SetValue(data, false);
-            if (ReqDepth != null && (bool)ReqDepth.GetValue(data)) ReqDepth.SetValue(data, false);
-            if (ReqColor != null && (bool)ReqColor.GetValue(data)) ReqColor.SetValue(data, false);
         }
 
         private static void DisablePostProcessing()
@@ -149,9 +157,23 @@ namespace Ro3Ios.Shell
             if (Time.realtimeSinceStartup < _next) return;
             _next = Time.realtimeSinceStartup + 1f;
             DisablePostProcessing();
+            Ro3Ios.Hooks.Materials.DisableBrokenFeaturesOnPipeline(GraphicsSettings.renderPipelineAsset);
             _scans++;
             var materials = Resources.FindObjectsOfTypeAll<Material>();
             foreach (var material in materials) Fix(material, late: true);
+        }
+
+        private bool IsPcOnly(string name)
+        {
+            if (_pcOnly.Contains(name)) return true;
+            return name.StartsWith("Base/") || name.StartsWith("RO/") || name.StartsWith("ROMeta/") || name.StartsWith("RoMeta/")
+                || name.StartsWith("Shader Graphs/") || name.StartsWith("GPUDrivenTerrain/") || name.StartsWith("GPUSkinning/")
+                || name.StartsWith("HappyEngine/") || name.StartsWith("Happyengine/") || name.StartsWith("Custom/")
+                || name.StartsWith("Spine/") || name.StartsWith("Soft Mask/") || name.StartsWith("TextMeshPro/")
+                || name.StartsWith("Universal Render Pipeline/Lit") || name.StartsWith("Universal Render Pipeline/Terrain/")
+                || name.StartsWith("Universal Render Pipeline/Nature/") || name.StartsWith("Universal Render Pipeline/2D/")
+                || name.StartsWith("Universal Render Pipeline/Autodesk Interactive/")
+                || name.StartsWith("Hidden/UI Default") || name.StartsWith("Hidden/TextCore/");
         }
 
         private Shader Replacement(Shader shader)
@@ -160,7 +182,7 @@ namespace Ro3Ios.Shell
             var name = shader.name;
             if (_ours.TryGetValue(name, out var own)) return own;
             if (name.StartsWith("Soft Mask/") && _ours.TryGetValue(name.Substring("Soft Mask/".Length), out own)) return own;
-            if (shader.isSupported && name != "Hidden/InternalErrorShader") return null;
+            if (shader.isSupported && name != "Hidden/InternalErrorShader" && !IsPcOnly(name)) return null;
             if (IsFullScreen(name)) return null;
             var kind = Classify(name);
             return kind == Kind.Invisible ? _invisible : kind == Kind.Opaque ? _fallback3D : _fallback;
@@ -199,11 +221,14 @@ namespace Ro3Ios.Shell
             bool own = _ours.TryGetValue(name, out var replacement)
                 || (name.StartsWith("Soft Mask/") && _ours.TryGetValue(name.Substring("Soft Mask/".Length), out replacement));
 
-            if ((own && shader == replacement) || (!own && shader.isSupported && name != "Hidden/InternalErrorShader"))
+            if ((own && shader == replacement) || (!own && shader.isSupported && name != "Hidden/InternalErrorShader" && !IsPcOnly(name)))
             {
                 _fine[id] = shader;
                 return;
             }
+
+            if (!OriginalShader.ContainsKey(id)) OriginalShader[id] = name;
+            OriginalShaderByName[material.name.Replace(" (Instance)", "")] = name;
 
             bool fallbackOk = !own && !IsFullScreen(name);
             var kind = Classify(name);

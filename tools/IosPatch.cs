@@ -33,6 +33,8 @@ var fixLoaded = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Singl
 var fixInstance = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Single(m => m.Name == "FixInstance");
 var copyToAtlas = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "CopyToAtlas");
 var clearAtlas = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "ClearAtlas");
+var luaOverride = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Single(m => m.Name == "OverridePath");
+var luaOverrideBytes = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Single(m => m.Name == "OverrideBytes");
 
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(managed);
@@ -178,6 +180,38 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                     il.Emit(OpCodes.Ret);
                     platformChecks++;
                 }
+            }
+
+            if (type.FullName == "HappyEngine.Runtime.NewRuntimeSystem.NewResourceManager" && method.Name == "LoadLuaFromFile")
+            {
+                var readFile = type.Module.GetType("HappyEngine.Runtime.NewRuntimeSystem.LoadBytesUtils").Methods
+                    .Single(m => m.Name == "LoadDataFromFilePath" && m.Parameters.Count == 2);
+                var il = method.Body.GetILProcessor();
+                var first = method.Body.Instructions[0];
+                var original = il.Create(OpCodes.Pop);
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_1));
+                il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(luaOverride)));
+                il.InsertBefore(first, il.Create(OpCodes.Dup));
+                il.InsertBefore(first, il.Create(OpCodes.Brfalse, original));
+                il.InsertBefore(first, il.Create(OpCodes.Ldc_I4_0));
+                il.InsertBefore(first, il.Create(OpCodes.Call, readFile));
+                il.InsertBefore(first, il.Create(OpCodes.Ret));
+                il.InsertBefore(first, original);
+                platformChecks++;
+            }
+
+            if (type.FullName == "HappyEngine.Runtime.NewRuntimeSystem.NewResourceManager" && method.Name == "LoadLuaBytesFromFile")
+            {
+                var il = method.Body.GetILProcessor();
+                var first = method.Body.Instructions[0];
+                var original = il.Create(OpCodes.Pop);
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_1));
+                il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(luaOverrideBytes)));
+                il.InsertBefore(first, il.Create(OpCodes.Dup));
+                il.InsertBefore(first, il.Create(OpCodes.Brfalse, original));
+                il.InsertBefore(first, il.Create(OpCodes.Ret));
+                il.InsertBefore(first, original);
+                platformChecks++;
             }
 
             if (type.FullName == "AD_WwiseManager" && method.Name == "ClearWaitLoadEvents" && method.HasBody)

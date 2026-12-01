@@ -39,6 +39,25 @@ public static class Materials
 
     private static readonly HashSet<int> FixedPipelines = new HashSet<int>();
     private static readonly HashSet<int> DisabledFeatures = new HashSet<int>();
+    private static readonly HashSet<string> BrokenFeatureTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "OffScreenParticleRenderFeature",
+        "NewOffScreenParticleRenderFeature",
+        "RTBloomRenderFeature",
+        "TAAFeature",
+        "DualKawaseBlurFeature",
+        "RadialBlurFeature",
+        "ScreenRenderFeature",
+        "OpaqueEarlyZRenderFeature",
+        "MOutlineRenderFeature",
+        "InsideGlowOutlineRenderFeature",
+        "OutlineRenderFeature",
+        "LightDepthTextureRenderFeature",
+        "ReflectionRendererFeature",
+        "DecalRendererFeature",
+        "ScreenSpaceAmbientOcclusion",
+        "HappyPostProcessFeature",
+    };
 
     private static bool IsRendererFeature(Type t)
     {
@@ -53,7 +72,9 @@ public static class Materials
 
     private static bool ShouldSkipFieldType(Type ft)
     {
-        if (ft == null || ft.IsPrimitive || ft.IsEnum || ft.IsPointer || ft.IsByRef) return true;
+        if (ft == null) return true;
+        if (ft.IsArray || typeof(IList).IsAssignableFrom(ft)) return false;
+        if (ft.IsPrimitive || ft.IsEnum || ft.IsPointer || ft.IsByRef) return true;
         if (ft == typeof(string) || ft == typeof(IntPtr) || ft == typeof(UIntPtr)) return true;
         if (typeof(Delegate).IsAssignableFrom(ft)) return true;
         if (typeof(System.Reflection.MemberInfo).IsAssignableFrom(ft)) return true;
@@ -65,6 +86,36 @@ public static class Materials
             full.Contains("ProfilingSampler"))
             return true;
         return false;
+    }
+
+    public static void DisableBrokenFeaturesOnPipeline(object pipelineAsset)
+    {
+        if (pipelineAsset == null) return;
+        try
+        {
+            var t = pipelineAsset.GetType();
+            var dataListField = t.GetField("m_RendererDataList", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (!(dataListField?.GetValue(pipelineAsset) is Array dataList)) return;
+            foreach (var data in dataList)
+            {
+                if (data == null) continue;
+                FieldInfo featField = null;
+                for (var dt = data.GetType(); dt != null && featField == null; dt = dt.BaseType)
+                    featField = dt.GetField("m_RendererFeatures", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                if (!(featField?.GetValue(data) is IList features)) continue;
+                foreach (var item in features)
+                {
+                    if (!(item is ScriptableObject feature) || feature == null) continue;
+                    string fn = feature.GetType().Name;
+                    if (BrokenFeatureTypes.Contains(fn))
+                        TryDisableFeature(feature, "PC-only URP feature");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[Ro3Ios] DisableBrokenFeaturesOnPipeline failed: {ex.Message}");
+        }
     }
 
     private static void TryDisableFeature(ScriptableObject feature, string reason)
@@ -91,6 +142,7 @@ public static class Materials
         if (root == null || Remap == null) return;
         string ns = root.GetType().Namespace ?? "";
         if (!ns.StartsWith("UnityEngine.Rendering") && !ns.StartsWith("HappyEngine")) return;
+        DisableBrokenFeaturesOnPipeline(root);
         if (root is UnityEngine.Object uo && !FixedPipelines.Add(uo.GetInstanceID())) return;
         var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
         int replaced = WalkScriptableShaders(root, visited, 0, null);
@@ -105,7 +157,11 @@ public static class Materials
         if (ShouldSkipFieldType(type)) return 0;
         if (!type.IsValueType && !visited.Add(obj)) return 0;
         if (obj is ScriptableObject so && IsRendererFeature(type))
+        {
             currentFeature = so;
+            if (BrokenFeatureTypes.Contains(type.Name))
+                TryDisableFeature(so, "PC-only URP feature");
+        }
 
         int count = 0;
         if (obj is Array arr)

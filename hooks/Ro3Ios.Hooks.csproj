@@ -22,4 +22,8 @@
     <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(ClientManaged)\UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Lua\*.lua" LogicalName="Ro3Ios.Lua.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

@@ -51,6 +51,20 @@ namespace Ro3Ios.Editor
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
 
+            // Keep all BatchRendererGroup / DOTS-instancing shader variants (Fallback3D scenery).
+            var graphics = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            if (graphics != null && graphics.Length > 0)
+            {
+                var gso = new SerializedObject(graphics[0]);
+                var brg = gso.FindProperty("m_BrgStripping");
+                if (brg != null)
+                {
+                    brg.intValue = 2; // Keep All
+                    gso.ApplyModifiedProperties();
+                    Debug.Log("[Ro3Ios.Build] Set GraphicsSettings.m_BrgStripping = 2 (Keep All)");
+                }
+            }
+
             string[] scenes = { "Assets/Shell/Startup.unity" };
             if (!File.Exists(scenes[0]))
             {
@@ -199,6 +213,60 @@ namespace Ro3Ios.Editor
             }
 
             Debug.Log($"[Ro3Ios.Build] Prepared {libCount} URP shader include files and {urpCount} URP/alias shaders for Metal");
+
+            // Built-in Unity 2022.3.62f3 shaders (UI/Default, Particles/Standard Unlit, Skybox/*, Sprites/Default, ...)
+            // + TextMeshPro 3.0.9 shaders & LiberationSans.ttf (downloaded into ThirdParty~ during CI).
+            string third = Path.GetFullPath("ThirdParty~");
+            string builtinSrc = Path.Combine(third, "builtin_shaders", "src");
+            string builtinList = Path.GetFullPath(Path.Combine("..", "shaders", "builtin.txt"));
+            int builtinCount = 0;
+            if (Directory.Exists(builtinSrc) && File.Exists(builtinList))
+            {
+                var wanted = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var line in File.ReadAllLines(builtinList))
+                {
+                    var s = line.Trim();
+                    if (s.Length > 0 && !s.StartsWith("#")) wanted.Add(s);
+                }
+                string builtinDst = "Assets/Shell/Resources/Ro3Shaders/Builtin";
+                Directory.CreateDirectory(builtinDst);
+                foreach (var f in Directory.GetFiles(builtinSrc, "*.shader", SearchOption.AllDirectories))
+                {
+                    var m = shaderNameRe.Match(File.ReadAllText(f));
+                    if (m.Success && wanted.Contains(m.Groups[1].Value))
+                    {
+                        File.Copy(f, Path.Combine(builtinDst, Path.GetFileName(f)), true);
+                        builtinCount++;
+                    }
+                }
+            }
+
+            string tmpSrc = Path.Combine(third, "tmpess-out", "Assets", "TextMesh Pro", "Shaders");
+            int tmpCount = 0;
+            if (Directory.Exists(tmpSrc))
+            {
+                string tmpDst = "Assets/Shell/Resources/Ro3Shaders/TMP";
+                Directory.CreateDirectory(tmpDst);
+                foreach (var f in Directory.GetFiles(tmpSrc))
+                {
+                    if (f.EndsWith(".shader") || f.EndsWith(".cginc"))
+                    {
+                        File.Copy(f, Path.Combine(tmpDst, Path.GetFileName(f)), true);
+                        if (f.EndsWith(".shader")) tmpCount++;
+                    }
+                }
+            }
+
+            string ttfSrc = Path.Combine(third, "tmpess-out", "Assets", "TextMesh Pro", "Resources", "Fonts & Materials", "LiberationSans.ttf");
+            if (File.Exists(ttfSrc))
+            {
+                string fontDst = "Assets/Shell/Resources/Fonts & Materials/LiberationSans.ttf";
+                Directory.CreateDirectory(Path.GetDirectoryName(fontDst));
+                File.Copy(ttfSrc, fontDst, true);
+                Debug.Log("[Ro3Ios.Build] Installed LiberationSans.ttf for TMP fallback");
+            }
+            Debug.Log($"[Ro3Ios.Build] Prepared {builtinCount} built-in shaders and {tmpCount} TMP shaders");
+
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
             AssetDatabase.ImportAsset("Assets/Shell/Resources", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceSynchronousImport);
         }

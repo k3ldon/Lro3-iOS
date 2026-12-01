@@ -126,7 +126,8 @@ namespace Ro3Ios.Shell
 
                 var fontType = Type.GetType("TMPro.TMP_FontAsset, Unity.TextMeshPro");
                 var createFont = fontType?.GetMethod("CreateFontAsset", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Font) }, null);
-                var osFont = Font.CreateDynamicFontFromOSFont(new[] { "HelveticaNeue", "Helvetica", "Arial", "PingFangSC-Regular" }, 32)
+                var osFont = Resources.Load<Font>("Fonts & Materials/LiberationSans")
+                             ?? Font.CreateDynamicFontFromOSFont(new[] { "HelveticaNeue", "Helvetica", "Arial", "PingFangSC-Regular" }, 32)
                              ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")
                              ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
                 if (createFont != null && osFont != null)

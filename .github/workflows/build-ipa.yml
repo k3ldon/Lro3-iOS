@@ -31,6 +31,26 @@ jobs:
           restore-keys: |
             Library-iOS-
 
+      - name: Fetch Unity Built-in & TextMeshPro Shaders
+        run: |
+          mkdir -p unity-template/ThirdParty~/builtin_shaders unity-template/ThirdParty~/tmp unity-template/ThirdParty~/tmpess unity-template/ThirdParty~/tmpess-out
+          curl -fsSL "https://download.unity3d.com/download_unity/96770f904ca7/builtin_shaders-2022.3.62f3.zip" -o unity-template/ThirdParty~/builtin_shaders.zip
+          unzip -q -o unity-template/ThirdParty~/builtin_shaders.zip -d unity-template/ThirdParty~/builtin_shaders
+          unzip -q -o unity-template/ThirdParty~/builtin_shaders/build/BuiltinShaders/builtin_shaders.zip -d unity-template/ThirdParty~/builtin_shaders/src
+          curl -fsSL "https://download.packages.unity.com/com.unity.textmeshpro/-/com.unity.textmeshpro-3.0.9.tgz" -o unity-template/ThirdParty~/tmp.tgz
+          tar -xzf unity-template/ThirdParty~/tmp.tgz -C unity-template/ThirdParty~/tmp
+          tar -xzf "unity-template/ThirdParty~/tmp/package/Package Resources/TMP Essential Resources.unitypackage" -C unity-template/ThirdParty~/tmpess
+          for d in unity-template/ThirdParty~/tmpess/*/; do
+            p=$(head -n1 "${d}pathname" 2>/dev/null | tr -d '\r')
+            case "$p" in
+              *.shader|*.cginc|*LiberationSans.ttf)
+                mkdir -p "unity-template/ThirdParty~/tmpess-out/$(dirname "$p")"
+                cp "${d}asset" "unity-template/ThirdParty~/tmpess-out/$p"
+                ;;
+            esac
+          done
+          ls "unity-template/ThirdParty~/tmpess-out/Assets/TextMesh Pro/Shaders" | head -n 10
+
       - name: Unity Builder (Export iOS Project with Game Assemblies)
         uses: game-ci/unity-builder@v4
         env:
@@ -158,8 +178,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist version in project =="
-          plutil -replace CFBundleVersion -string "49" Unity-iPhone/Info.plist || true
-          plutil -replace CFBundleShortVersionString -string "1.0.49" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleVersion -string "50" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleShortVersionString -string "1.0.50" Unity-iPhone/Info.plist || true
 
           echo "== Compiling Unity-iPhone with xcodebuild..."
           xcodebuild -project Unity-iPhone.xcodeproj \
@@ -187,8 +207,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist build version to invalidate SpringBoard icon cache..."
-          plutil -replace CFBundleVersion -string "49" "$APP_DIR/Info.plist" || true
-          plutil -replace CFBundleShortVersionString -string "1.0.49" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleVersion -string "50" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleShortVersionString -string "1.0.50" "$APP_DIR/Info.plist" || true
 
           zip -r9 Lro3-iOS.ipa Payload/
           ls -lh Lro3-iOS.ipa

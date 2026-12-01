@@ -7,6 +7,7 @@ namespace Ro3Ios.Hooks
     public static class Textures
     {
         private static Texture2D _clearTile;
+        private static int _diagCount;
 
         public static bool CopyToAtlas(Texture src, RectInt dstRect, int width, int height, Texture2D dst)
         {
@@ -20,19 +21,33 @@ namespace Ro3Ios.Hooks
                     return true;
                 }
 
-                // Source is PC-compressed (e.g. DXT5/DXT1) while atlas is RGBA32 on iOS Metal.
-                // Metal decompresses DXT on GPU upload, so a GPU Blit into a GraphicsFormat-matched
-                // RenderTexture followed by GPU CopyTexture converts the sprite without CPU readback.
                 int w = width > 0 ? width : src.width;
                 int h = height > 0 ? height : src.height;
+                var prevActive = RenderTexture.active;
                 var rt = RenderTexture.GetTemporary(w, h, 0, dst.graphicsFormat);
                 try
                 {
+                    RenderTexture.active = rt;
+                    GL.Clear(false, true, new Color(0f, 0f, 0f, 0f));
                     Graphics.Blit(src, rt);
+                    if (_diagCount < 5)
+                    {
+                        _diagCount++;
+                        var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                        RenderTexture.active = rt;
+                        px.ReadPixels(new Rect(w / 2, h / 2, 1, 1), 0, 0);
+                        px.Apply(false, false);
+                        Color32 c = px.GetPixel(0, 0);
+                        UnityEngine.Object.Destroy(px);
+                        string fmt = (src is Texture2D t2) ? t2.format.ToString() : "?";
+                        bool readable = (src is Texture2D t3) && t3.isReadable;
+                        Debug.Log($"[Ro3Ios.Textures] CopyToAtlas #{_diagCount}: {src.name} {w}x{h} fmt={fmt} gf={src.graphicsFormat} readable={readable} -> dst={dst.graphicsFormat} rt={rt.graphicsFormat} centerRGBA=({c.r},{c.g},{c.b},{c.a})");
+                    }
                     Graphics.CopyTexture(rt, 0, 0, 0, 0, w, h, dst, 0, 0, dstRect.x, dstRect.y);
                 }
                 finally
                 {
+                    RenderTexture.active = prevActive;
                     RenderTexture.ReleaseTemporary(rt);
                 }
                 return true;
