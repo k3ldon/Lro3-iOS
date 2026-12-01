@@ -204,8 +204,10 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 }
                 var il = method.Body.GetILProcessor();
                 var first = method.Body.Instructions[0];
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
                 il.InsertBefore(first, il.Create(OpCodes.Ldc_I4_1));
-                il.InsertBefore(first, il.Create(OpCodes.Stsfld, loadedField));
+                il.InsertBefore(first, il.Create(OpCodes.Stfld, loadedField));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
                 il.InsertBefore(first, il.Create(OpCodes.Call, execWait));
                 il.InsertBefore(first, il.Create(OpCodes.Ldstr, "[Ro3Emu] Wwise InitBank failed on iOS (stubs) - releasing wait-init callbacks, continuing without audio"));
                 il.InsertBefore(first, il.Create(OpCodes.Call, debugLog));

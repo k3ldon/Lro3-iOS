@@ -17,7 +17,6 @@ jobs:
   export-xcode:
     name: Unity GameCI Export Xcode Project
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -80,26 +79,20 @@ jobs:
 
       - name: Download Generated Xcode Project
         id: dl-gen
-        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: xcode-project-generated
           path: .
 
-      - name: Extract Project or Fallback to Release
+      - name: Extract Project
         run: |
-          if [ -f "xcode-project.tar.gz" ]; then
-            echo "== Using freshly generated Xcode project from GameCI =="
-            tar -xzf xcode-project.tar.gz
-          else
-            echo "== Falling back to release v1.3.2-xcode =="
-            gh release download v1.3.2-xcode -R k3ldon/Lro3-iOS -p xcode-project.tar.gz -O xcode-project.tar.gz
-            mkdir -p xcode
-            tar -xzf xcode-project.tar.gz -C xcode
+          if [ ! -f "xcode-project.tar.gz" ]; then
+            echo "::error::xcode-project.tar.gz missing from export-xcode job"
+            exit 1
           fi
+          echo "== Using freshly generated Xcode project from GameCI =="
+          tar -xzf xcode-project.tar.gz
           ls xcode/ | head -n 10
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Xcode Archive with Clang / LLVM
         run: |
@@ -165,8 +158,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist version in project =="
-          plutil -replace CFBundleVersion -string "46" Unity-iPhone/Info.plist || true
-          plutil -replace CFBundleShortVersionString -string "1.0.46" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleVersion -string "47" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleShortVersionString -string "1.0.47" Unity-iPhone/Info.plist || true
 
           echo "== Compiling Unity-iPhone with xcodebuild..."
           xcodebuild -project Unity-iPhone.xcodeproj \
@@ -194,8 +187,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist build version to invalidate SpringBoard icon cache..."
-          plutil -replace CFBundleVersion -string "46" "$APP_DIR/Info.plist" || true
-          plutil -replace CFBundleShortVersionString -string "1.0.46" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleVersion -string "47" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleShortVersionString -string "1.0.47" "$APP_DIR/Info.plist" || true
 
           zip -r9 Lro3-iOS.ipa Payload/
           ls -lh Lro3-iOS.ipa
