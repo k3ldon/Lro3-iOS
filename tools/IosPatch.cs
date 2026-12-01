@@ -178,6 +178,40 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 }
             }
 
+            if (type.FullName == "AD_WwiseManager" && method.Name == "ClearWaitLoadEvents" && method.HasBody)
+            {
+                // Wwise is fully stubbed on iOS: Init.bnk load always fails after a 15s timeout.
+                // ClearWaitLoadEvents empties the wait queues but only the success path runs
+                // ExecuteWaitInitCallbacks, so anything queued via CallAfterInit waits forever.
+                // Release the callbacks and mark the init bank loaded so boot continues without audio.
+                var loadedField = type.Fields.First(x => x.Name == "loadedInitBank");
+                var execWait = type.Methods.First(x => x.Name == "ExecuteWaitInitCallbacks");
+                MethodReference debugLog = null;
+                foreach (var td in asm.MainModule.Types.SelectMany(FlattenTypes))
+                foreach (var m2 in td.Methods)
+                {
+                    if (m2.Body == null) continue;
+                    foreach (var ins in m2.Body.Instructions)
+                        if (ins.Operand is MethodReference lmr && lmr.Name == "Log" && lmr.DeclaringType.FullName == "UnityEngine.Debug")
+                        { debugLog = lmr; break; }
+                    if (debugLog != null) break;
+                }
+                if (debugLog == null || debugLog.Parameters.Count != 1 || debugLog.Parameters[0].ParameterType.MetadataType != MetadataType.Object)
+                {
+                    var debugType = asm.MainModule.GetTypeReferences().First(r => r.FullName == "UnityEngine.Debug");
+                    debugLog = new MethodReference("Log", asm.MainModule.TypeSystem.Void, debugType) { HasThis = false };
+                    debugLog.Parameters.Add(new ParameterDefinition(asm.MainModule.TypeSystem.Object));
+                }
+                var il = method.Body.GetILProcessor();
+                var first = method.Body.Instructions[0];
+                il.InsertBefore(first, il.Create(OpCodes.Ldc_I4_1));
+                il.InsertBefore(first, il.Create(OpCodes.Stsfld, loadedField));
+                il.InsertBefore(first, il.Create(OpCodes.Call, execWait));
+                il.InsertBefore(first, il.Create(OpCodes.Ldstr, "[Ro3Emu] Wwise InitBank failed on iOS (stubs) - releasing wait-init callbacks, continuing without audio"));
+                il.InsertBefore(first, il.Create(OpCodes.Call, debugLog));
+                platformChecks++;
+            }
+
             if (type.FullName == "Obf_H.Obf_tC" && method.Name == "Obf_ahA" && method.HasBody)
             {
                 // MeshUITextureAtlas defaults to DXT5 (12) which is unsupported on iOS Metal; use RGBA32 (4).
@@ -329,6 +363,13 @@ foreach (var (path, bytes) in rewritten)
 }
 
 Console.WriteLine($"[IosPatch] Complete: {rewritten.Count} assemblies processed for iOS.");
+
+static IEnumerable<TypeDefinition> FlattenTypes(TypeDefinition td)
+{
+    yield return td;
+    foreach (var n in td.NestedTypes)
+        foreach (var x in FlattenTypes(n)) yield return x;
+}
 
 static ModuleReference GetOrAddModuleReference(ModuleDefinition module, string name)
 {
