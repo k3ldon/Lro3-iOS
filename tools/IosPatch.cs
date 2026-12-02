@@ -315,6 +315,17 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 }
             }
 
+            if ((type.FullName == "Ro3Emu.ClientHooks.UiTweaks" && method.Name == "HidePassword" ||
+                 type.FullName == "Ro3Emu.ClientHooks.LoginGmBox" && method.Name == "Tick") && method.HasBody)
+            {
+                // Keep the password field visible on iOS multiplayer login and don't overwrite it with "offline+nogm".
+                method.Body.ExceptionHandlers.Clear();
+                method.Body.Variables.Clear();
+                method.Body.Instructions.Clear();
+                method.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
+                platformChecks++;
+            }
+
             if (type.FullName == "Ro3Emu.ClientHooks.GraphicsEnhancer" && method.HasBody)
             {
                 if (method.Name is "MaintainPipeline" or "ApplyUrpSettings" or "ApplyCameraSettings" or "ApplyPostEffects")
