@@ -72,12 +72,14 @@ Shader "ROMeta/3DCharacter/BattleBase"
 			Name "Forward"
 			Tags { "LightMode"="UniversalForward" }
 			ZWrite On
-			Cull Back
+			Cull [_CullMode]
 
 			HLSLPROGRAM
 			#pragma target 4.5
 			#pragma vertex CharacterVert
 			#pragma fragment CharacterFrag
+			#pragma multi_compile_instancing
+			#pragma multi_compile _ DOTS_INSTANCING_ON
 			#pragma multi_compile_local _ GPUSKIN_ON
 
 			#include "Assets/Shell/Resources/Ro3Shaders/Game/ROCharacter.hlsl"

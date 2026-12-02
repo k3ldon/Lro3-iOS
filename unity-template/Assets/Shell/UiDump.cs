@@ -154,7 +154,14 @@ namespace Ro3Ios.Shell
         {
             var stand = Resources.FindObjectsOfTypeAll<Material>().Where(m => m && m.shader && m.shader.name == "Hidden/Ro3Ios/Fallback3D").ToArray();
             Debug.Log($"[Ro3Ios] 3D dump: {stand.Length} stand-in materials");
-            foreach (var m in stand.Where(m => !m.name.StartsWith("Model_")).GroupBy(m => m.name).Select(g => g.First()).Take(30))
+            var byOrig = stand
+                .GroupBy(m => OriginalShader.TryGetValue(m.GetInstanceID(), out var os) ? os : OriginalShaderByName.TryGetValue(m.name.Replace(" (Instance)", ""), out os) ? os : "?")
+                .OrderByDescending(g => g.Count())
+                .Take(25)
+                .Select(g => $"  {g.Count(),4} x {g.Key} (e.g. {g.First().name})");
+            if (stand.Length > 0)
+                Debug.Log("[Ro3Ios] 3D stand-in original shaders:\n" + string.Join("\n", byOrig));
+            foreach (var m in stand.Where(m => !m.name.StartsWith("Model_")).GroupBy(m => m.name).Select(g => g.First()).Take(20))
             {
                 string Tex(string n)
                 {
@@ -164,6 +171,8 @@ namespace Ro3Ios.Shell
                 var texs = m.GetTexturePropertyNames().Select(Tex).Where(s => s != null).Take(5);
                 Debug.Log($"[Ro3Ios] 3D mat {m.name} queue={m.renderQueue} tex=[{string.Join("; ", texs)}]");
             }
+
+            DumpCharactersAndBrg();
 
             var tmp = Type.GetType("TMPro.TMP_Text, Unity.TextMeshPro");
             var graphic = Type.GetType("UnityEngine.UI.Graphic, UnityEngine.UI");
@@ -192,6 +201,81 @@ namespace Ro3Ios.Shell
                     .GroupBy(g => { var m = graphic.GetProperty("materialForRendering")?.GetValue(g) as Material; return m && m.shader ? $"{m.shader.name} supported={m.shader.isSupported}" : "no material"; })
                     .Select(g => $"  {g.Count(),4} x {g.Key} ({g.First().GetType().Name})");
                 Debug.Log("[Ro3Ios] UI dump: graphics by shader\n" + string.Join("\n", groups));
+            }
+        }
+
+        private static void DumpCharactersAndBrg()
+        {
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            try
+            {
+                var smrs = FindObjectsOfType<SkinnedMeshRenderer>();
+                Debug.Log($"[Ro3Ios] SkinnedMeshRenderers: {smrs.Length}");
+                foreach (var smr in smrs.Take(25))
+                {
+                    var m = smr.sharedMaterial;
+                    string orig = m && OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-";
+                    string sh = m && m.shader ? m.shader.name : "none";
+                    string kw = m ? string.Join(",", m.shaderKeywords) : "";
+                    Debug.Log($"[Ro3Ios] SMR '{FullPath(smr.transform)}' on={smr.enabled && smr.gameObject.activeInHierarchy} mat='{(m ? m.name : "none")}' sh={sh} orig={orig} kw=[{kw}]");
+                }
+
+                // Inspect local player / dots character renderers
+                var dotsMeshes = FindObjectsOfType<MeshRenderer>()
+                    .Where(r => r.name.IndexOf("Player", StringComparison.OrdinalIgnoreCase) >= 0
+                             || r.name.IndexOf("Model_Body", StringComparison.OrdinalIgnoreCase) >= 0
+                             || r.name.IndexOf("Body", StringComparison.OrdinalIgnoreCase) >= 0
+                             || FullPath(r.transform).IndexOf("LocalPlayer", StringComparison.OrdinalIgnoreCase) >= 0)
+                    .Take(25).ToArray();
+                if (dotsMeshes.Length > 0)
+                {
+                    Debug.Log($"[Ro3Ios] Body/Player MeshRenderers: {dotsMeshes.Length}");
+                    foreach (var mr in dotsMeshes)
+                    {
+                        var m = mr.sharedMaterial;
+                        string orig = m && OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-";
+                        string sh = m && m.shader ? m.shader.name : "none";
+                        string kw = m ? string.Join(",", m.shaderKeywords) : "";
+                        float cut = m && m.HasProperty("_Cutoff") ? m.GetFloat("_Cutoff") : -1f;
+                        Debug.Log($"[Ro3Ios] BodyMR '{FullPath(mr.transform)}' on={mr.enabled && mr.gameObject.activeInHierarchy} mat='{(m ? m.name : "none")}' sh={sh} orig={orig} cut={cut:0.##} kw=[{kw}]");
+                    }
+                }
+
+                // Inspect BatchRendererGroup / Subscene MaterialManager materials
+                var mmType = Type.GetType("HappyEngine.CustomScene.Runtime.Rendering.MaterialManager, HappyEngine.CustomScene");
+                var srType = Type.GetType("HappyEngine.CustomScene.Runtime.Rendering.SubsceneRenderer, HappyEngine.CustomScene");
+                if (srType != null && mmType != null)
+                {
+                    var dictField = mmType.GetField("_materialDict", any);
+                    foreach (var sr in Resources.FindObjectsOfTypeAll(srType))
+                    {
+                        var mm = srType.GetProperty("MaterialManager", any)?.GetValue(sr);
+                        var dict = mm != null ? dictField?.GetValue(mm) as System.Collections.IDictionary : null;
+                        if (dict == null) continue;
+                        var groups = dict.Values.Cast<Material>().Where(m => m != null)
+                            .GroupBy(m => $"{(m.shader ? m.shader.name : "null")} <- {(OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-")}")
+                            .OrderByDescending(g => g.Count()).Take(30)
+                            .Select(g => $"  {g.Count(),4} x {g.Key} (ex: {g.First().name})");
+                        Debug.Log($"[Ro3Ios] BRG MaterialManager ({dict.Count} mats):\n" + string.Join("\n", groups));
+                    }
+                }
+
+                // Inspect GrassRenderer materials
+                var grType = Type.GetType("HappyEngine.CustomScene.Runtime.Grass.GrassRenderer, HappyEngine.CustomScene");
+                if (grType != null)
+                {
+                    var mf = grType.GetField("_materials", any);
+                    foreach (var gr in Resources.FindObjectsOfTypeAll(grType))
+                    {
+                        if (!(mf?.GetValue(gr) is Material[] mats)) continue;
+                        var summary = mats.Where(m => m != null).Select(m => $"{m.name}:{(m.shader ? m.shader.name : "null")}<-{(OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-")}");
+                        Debug.Log($"[Ro3Ios] GrassRenderer mats ({mats.Length}): {string.Join(", ", summary.Take(15))}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[Ro3Ios] DumpCharactersAndBrg err: " + ex.Message);
             }
         }
 

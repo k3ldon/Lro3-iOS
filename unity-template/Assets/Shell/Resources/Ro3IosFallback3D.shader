@@ -53,8 +53,10 @@ Shader "Hidden/Ro3Ios/Fallback3D"
             #ifdef UNITY_DOTS_INSTANCING_ENABLED
             UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
                 UNITY_DOTS_INSTANCED_PROP(float4, _BaseColor)
+                UNITY_DOTS_INSTANCED_PROP(float4, _Color)
             UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
             #define _BaseColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _BaseColor)
+            #define _Color UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Color)
             #endif
 
             #ifdef GPUSKIN_ON
@@ -136,8 +138,6 @@ Shader "Hidden/Ro3Ios/Fallback3D"
                         * _BaseColor * _Color;
             #ifdef _ALPHATEST_ON
                 clip(c.a - (_Cutoff > 0 ? _Cutoff : 0.5));
-            #else
-                clip(c.a - _Cutoff);
             #endif
                 Light light = GetMainLight();
                 half ndl = saturate(dot(normalize(i.normalWS), light.direction));

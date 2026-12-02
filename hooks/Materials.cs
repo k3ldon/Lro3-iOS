@@ -27,6 +27,11 @@ public static class Materials
         {
             if (asset is Material material) { Fix(material); return; }
             if (asset is ScriptableObject so) { FixPipelineAsset(so); return; }
+            if (asset is Array arr)
+            {
+                foreach (var item in arr) FixLoaded(item);
+                return;
+            }
             if (!(asset is GameObject prefab)) return;
             Clicks.EnableDeadClickTargets(prefab);
             FixObject(prefab);

@@ -44,6 +44,13 @@ TEXTURE2D(_StreamEffectTex); SAMPLER(sampler_StreamEffectTex);
 TEXTURE2D(_ShadowTex); SAMPLER(sampler_ShadowTex);
 TEXTURE2D(_MatCapTex); SAMPLER(sampler_MatCapTex);
 
+#ifdef UNITY_DOTS_INSTANCING_ENABLED
+UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
+    UNITY_DOTS_INSTANCED_PROP(float4, _BaseColor)
+UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
+#define _BaseColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _BaseColor)
+#endif
+
 #ifdef GPUSKIN_ON
 // The CPU writes each skinning matrix (rows 0-2, 3 RGBAFloat texels) into _GlobalBoneMatricesTexture; a renderer's
 // first matrix is in unity_LightmapST.x (y = 1: not skinned).
@@ -88,6 +95,7 @@ struct Attributes
     uint4 indices : BLENDINDICES;
     float4 weights : BLENDWEIGHTS;
 #endif
+    UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
 struct Varyings
@@ -97,11 +105,14 @@ struct Varyings
     float2 matcapUV : TEXCOORD1;
     float3 positionWS : TEXCOORD2;
     float3 normalWS : TEXCOORD3;
+    UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
 Varyings CharacterVert (Attributes v)
 {
     Varyings o;
+    UNITY_SETUP_INSTANCE_ID(v);
+    UNITY_TRANSFER_INSTANCE_ID(v, o);
     float3 position = v.positionOS.xyz;
     float3 normal = v.normalOS;
 #ifdef GPUSKIN_ON
@@ -141,6 +152,7 @@ void DitherFade(float2 pixel)
 
 half4 CharacterFrag (Varyings i) : SV_Target
 {
+    UNITY_SETUP_INSTANCE_ID(i);
     half4 base = _BaseColor * _AC_Color * SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy);
     half3 color = base.rgb;
 #ifdef RO_SHOWBASE
@@ -187,8 +199,12 @@ half4 CharacterFrag (Varyings i) : SV_Target
     half3 dark = any(_DarkColor.rgb) ? _DarkColor.rgb : 1;
     color *= playerLight * dark;
 #endif
+#ifdef RO_ALPHABLEND
+    return half4(color, saturate(base.a * _Alpha));
+#else
     DitherFade(i.positionCS.xy);
     return half4(color, 1);
+#endif
 }
 
 #endif

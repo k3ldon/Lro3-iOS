@@ -115,7 +115,38 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
             if (type.FullName == "HappyEngine.Runtime.NewRuntimeSystem.RecoveryLuaRuntimeContext"
                 || type.FullName == "HappyEngine.WorldStream.WorldStreamTool.TerrainLightmapInfo")
             {
-                foreach (var inst in method.Body.Instructions)
+            foreach (var inst in method.Body.Instructions.ToList())
+            {
+                if (inst.OpCode == OpCodes.Callvirt && inst.Operand is MethodReference brgMr &&
+                    brgMr.DeclaringType.FullName == "UnityEngine.Rendering.BatchRendererGroup" &&
+                    brgMr.Name == "RegisterMaterial")
+                {
+                    var il = method.Body.GetILProcessor();
+                    il.InsertBefore(inst, il.Create(OpCodes.Dup));
+                    il.InsertBefore(inst, il.Create(OpCodes.Call, asm.MainModule.ImportReference(fixLoaded)));
+                    materials++;
+                }
+                else if (inst.OpCode == OpCodes.Callvirt && inst.Operand is MethodReference abMr &&
+                         ((abMr.DeclaringType.FullName == "UnityEngine.AssetBundle" && abMr.Name == "LoadAllAssets") ||
+                          (abMr.DeclaringType.FullName == "UnityEngine.AssetBundleRequest" && (abMr.Name == "get_asset" || abMr.Name == "get_allAssets"))))
+                {
+                    var next = inst.Next;
+                    if (next != null && next.OpCode == OpCodes.Dup && next.Next != null && next.Next.OpCode == OpCodes.Pop)
+                    {
+                        next.Next.OpCode = OpCodes.Call;
+                        next.Next.Operand = asm.MainModule.ImportReference(fixLoaded);
+                    }
+                    else
+                    {
+                        var il = method.Body.GetILProcessor();
+                        il.InsertAfter(inst, il.Create(OpCodes.Call, asm.MainModule.ImportReference(fixLoaded)));
+                        il.InsertAfter(inst, il.Create(OpCodes.Dup));
+                    }
+                    materials++;
+                }
+            }
+
+            foreach (var inst in method.Body.Instructions)
                     if (inst.OpCode == OpCodes.Call && inst.Operand is MethodReference pr
                         && pr.DeclaringType.FullName == "UnityEngine.Application" && pr.Name == "get_platform")
                     {
@@ -218,6 +249,22 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 il.InsertBefore(first, il.Create(OpCodes.Ret));
                 il.InsertBefore(first, original);
                 platformChecks++;
+            }
+
+            if (type.FullName == "Script.CSharp.SDK.MetaSDKUtil" && method.Name == "Obf_BfA" && method.HasBody)
+            {
+                var insns = method.Body.Instructions;
+                for (int i = 0; i + 2 < insns.Count; i++)
+                {
+                    if (insns[i].OpCode == OpCodes.Ldstr && (insns[i].Operand as string) == "[MetaSDKUtil] sdk proxy is not init" &&
+                        insns[i + 2].OpCode == OpCodes.Call)
+                    {
+                        insns[i].OpCode = OpCodes.Nop; insns[i].Operand = null;
+                        insns[i + 1].OpCode = OpCodes.Nop; insns[i + 1].Operand = null;
+                        insns[i + 2].OpCode = OpCodes.Nop; insns[i + 2].Operand = null;
+                        platformChecks++;
+                    }
+                }
             }
 
             if (type.FullName == "HappyEngine.TerrainColliderBake.ColliderBaker" && method.Name == "SetBakeMode" && method.HasBody)
