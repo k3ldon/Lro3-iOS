@@ -1,0 +1,58 @@
+# Changelog — Lro3-iOS
+
+Historial de hitos clave hasta el primer build jugable en el mundo (**v1.0.59**).
+
+## [v1.0.59] — 2026-12-02 (Primer Release Jugable en Prontera)
+### Corregido
+- **Jetsam OOM al 95% en Prontera (`3376 MB`)**: Integrado **etcpak** (ARM64 NEON) junto a `bcdec` y `crn_decomp` en `native/tex/ro3_tex.cpp` para transcodificar `DXT1/DXT5/BC7/Crunch` de bundles y lightmaps de terreno hacia **`ETC2_RGB` / `ETC2_RGBA8`** nativos de Metal (`4x–8x` menos memoria que `RGBA32`), bajando el heap de Unity a `~241–306 MB` y ejecutando `Resources.UnloadUnusedAssets()` al cambiar de escena (`bundle-cache-v6`).
+
+## [v1.0.58] — 2026-12-02
+### Corregido
+- **Bloqueo en `StreamingWorld.LateUpdate()`**: Parcheado `ColliderBaker.SetBakeMode` / `CreateBakeStrategy` (`HappyEngine.TerrainColliderBake.dll`) para forzar `BakeMode.CPU` (`CPUBakeStrategy`), resolviendo `ArgumentException: Kernel 'CSMain' not found`.
+- **Caché duplicado en reinstalaciones**: Normalizadas las rutas del caché (`NormalizeCachePath` desde `/Documents/`) eliminando `9.5 GB` duplicados por cambio de UUID del contenedor en Sideloadly.
+
+## [v1.0.57] — 2026-12-02
+### Corregido
+- **Bloqueo al 95% cargando mapa**: `GPUDrivenTerrainSetterController.SetAtlas` dejaba hardcodeado `TextureFormat.DXT5` (`12`), lanzando `NullReferenceException` que impedía completar `SubsceneManager` y mantenía `StreamingWorld` en `Initializing`. Cambiado a `Textures.GetTerrainAtlasFormat(atlasMipmaps)`.
+- **Terreno activo en CPU**: Añadido `GPUDrivenTerrainRenderFeature` a `KeepFeatureTypes` en `hooks/Materials.cs` para no desactivarlo por `TerrainBuildCS` cuando corre en `CPUInstance`.
+- **Lightmaps de terreno**: Añadido soporte en `TerrainLightmapVTLoader` y `TerrainRenderTextureUpdater` para transcodificar lightmaps BCn al vuelo.
+
+## [v1.0.56] — 2026-12-02
+### Corregido
+- **Transición de Login a Selección de Personaje**: Habilitados los 9 flags de `UIAnimationSettings` en `GameInit.cs` (incluido `isEventContain`), permitiendo disparar `UI_Sys_LoginPanel_End` / `LoginLoadingFxEnd` al pulsar **Jugar**.
+
+## [v1.0.55] — 2026-12-02
+### Corregido
+- **Handshake RSA con `ms_gate` (`OnMicroServiceDisconnected`)**: Parcheado `Phonest.Common.Utils.GenEncryptKeyFromToken` para usar `/ro3emu/gate-key.pem` de `lagnarok.online` en lugar de la clave original de JoyMaker, y preservados `Phonest.*`, `BouncyCastle.Crypto`, `MessagePack` y `Google.Protobuf` en `link.xml`.
+
+## [v1.0.54] — 2026-12-02
+### Añadido
+- **Login completo con 2FA (`hooks/Auth.cs`)**: Flujo `/api/auth/login` → modal táctil nativo de 6 dígitos (`/api/auth/login/2fa`) → `/api/auth/launchcode` → `/sdk/login`, persistencia de token en `PlayerPrefs` y banner para errores `503` de mantenimiento.
+
+## [v1.0.53] — 2026-12-02
+### Corregido
+- **Login multijugador con contraseña**: Desactivados `UiTweaks.HidePassword` y `LoginGmBox.Tick` (`offline+nogm`) en `Ro3Emu.ClientHooks.dll`.
+
+## [v1.0.52] — 2026-12-01
+### Corregido
+- **Toques táctiles en UI (`InputSystemUIInputModule`)**: Establecido `ProjectSettings.activeInputHandler = 2` (`Both`) en `BuildIos.cs`, corregida la búsqueda de `LiberationSans.ttf` y limpiado el `EventSystem` bootstrap al cargar `GameMain`.
+
+## [v1.0.51] — 2026-12-01
+### Corregido
+- **Corrupción VRAM y cuadros magenta en Login**: Añadido `native/tex/ro3_tex.cpp` (`bcdec` + `crunch`) para decodificar texturas `DXT1/DXT5/BC7/Crunch` de bundles de PC en `Bundles.cs`.
+
+## [v1.0.50] — 2026-12-01
+### Añadido / Corregido
+- Portados desde `Lro3-Android`: `hooks/Clicks.cs` (`*_ClickEvent`), `hooks/Lua.cs` + `Lua_LazyClass.lua`, `TipClose.cs`, `HudLayout.cs`, `ShellProbe.cs`, `UiDump.cs`, `Ro3D3DShaders.txt`, `m_BrgStripping = 2`, y descarga en CI de los shaders built-in `2022.3.62f3` + `TMP 3.0.9`.
+- Corregido el salto de `List<ScriptableRendererFeature>` en `hooks/Materials.cs` para desactivar features incompatibles con Metal, y preservado `requiresDepthTexture`/`requiresColorTexture` para el agua (`WorldCompat`).
+
+## [v1.0.48 – v1.0.49] — 2026-12-01
+### Corregido
+- Detenidos los overrides de PC de `GraphicsEnhancer`, inicializado `UIAnimationSettings` y `Textures.CopyToAtlas`/`ClearAtlas` (`DXT5 -> RGBA32`), y corregido el crash IL2CPP de `WalkScriptableShaders` cacheando `FixedPipelines` y omitiendo campos de runtime/punteros.
+
+## [v1.0.46 – v1.0.47] — 2026-12-01
+### Corregido
+- **Bloqueo de arranque por Wwise**: `AD_WwiseManager.ClearWaitLoadEvents` ahora marca `loadedInitBank = true` y libera `ExecuteWaitInitCallbacks()` tras el timeout de `Init.bnk` (corrigiendo el `ldarg.0`/`stfld` de instancia para IL2CPP y eliminando el fallback silencioso en CI).
+
+## [v1.0.35 – v1.0.45] — 2026-11-26 / 2026-12-01
+- Base del port iOS ARM64: `fsni_darwin.c`, `libxlua.a` + `ro3_chunk.c`, `UnityFS` platform retargeting (`19 -> 9`) y alineación 16B `v7+`, fix de `CoreBlit`/`FinalBlit` en Metal, bypass de integridad Windows (`VerifyDetached`, `RejectReparsePoints`), orientación Landscape y correcciones de `UnityLinker` (`IL1005` / `mscorlib`).

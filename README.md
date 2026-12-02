@@ -1,23 +1,95 @@
-# Lro3 iOS Client Port & Build Pipeline
+# Lro3-iOS — Port Nativo de Ragnarok Online 3 para iOS (ARM64 / Metal)
 
-Repositorio público oficial para el port nativo de **Ragnarok Online 3 (Lro3)** en Apple **iOS / iPadOS** (ARM64 / Metal).
+Port del cliente PC de **Ragnarok Online 3 (Lagnarök 3)** a **Apple iOS / iPadOS** compilado con **Unity 2022.3.62f3 IL2CPP (ARM64)** + **Apple Metal** y empaquetado como `.ipa` instalable vía **Sideloadly / AltStore / SideStore / TrollStore**.
 
-## Arquitectura y Características
-- **Backend IL2CPP AOT**: Ejecución estricta Ahead-Of-Time sin JIT para cumplir con las políticas del kernel Darwin.
-- **Enlace Estático `__Internal`**: Reescritura CIL de P/Invokes (`Mono.Cecil`) para que librerías nativas (`fsni`, `xlua`, `sqlite3`) se resuelvan estáticamente en el enlace Mach-O de Xcode.
-- **Pipeline Gráfico Apple Metal**: Shaders traducidos a Metal Shading Language (MSL) y fallbacks no destructivos.
-- **Soporte de Notch y Dynamic Island**: Adaptación reactiva de la interfaz al área segura (`Screen.safeArea`).
-- **Transferencia USB sin Jailbreak**: `UIFileSharingEnabled = true` en `Info.plist` para copiar datos mediante Finder o iTunes.
+> **Estado actual (`v1.0.59` — Primer build jugable en el mundo):**
+> - Login completo en `lagnarok.online` con soporte nativo de **2FA (Google Authenticator)** y persistencia de sesión.
+> - Selección de región, selección/creación de personaje, carga completa de mapas (`sc_anthell02_001`, `sc_prontera_001`) y movimiento en el mundo a ~60 FPS dentro del límite de memoria iOS (`~241–306 MB` Unity heap; límite Jetsam `3376 MB`).
+> - No incluye archivos propietarios del juego en el repositorio (el paquete de datos `ro3_Data` se transfiere al dispositivo desde el cliente de PC).
 
-## GitHub Actions CI/CD
-El workflow en `.github/workflows/build-ipa.yml` corre sobre runners oficiales de Apple Silicon **`macos-14`**:
-1. Compila los puentes estáticos de C (`fsni_darwin.c`, `ro3_chunk.c`, `stubs_ios.c`).
-2. Genera y enlaza el ejecutable ARM64 con Clang / LLVM.
-3. Empaqueta el contenedor `Payload/ro3.app` en un archivo `Lro3-iOS.ipa`.
-4. Publica el IPA directamente en GitHub Releases y en los artefactos de la ejecución.
+---
 
-## Sideloading (Instalación en iPhone)
-Una vez descargado el `.ipa` generado por GitHub Actions:
-- **AltStore / SideStore**: Instala y renueva la app semanalmente con tu Apple ID gratuito.
-- **Sideloadly**: Instalación directa por cable USB.
-- **TrollStore**: Instalación permanente en iOS 14.0 - 17.0.
+## Arquitectura del Port
+
+El cliente original de PC es Unity **2022.3.62f3** (Mono x64, DirectX 11, texturas DXT1/DXT5/BC7/Crunch, librerías nativas `.dll` de Windows y un VFS propio `RO3V`). Para correr nativamente en iOS ARM64 sin JIT:
+
+### 1. Librerías Nativas Estáticas (`native/` y `unity-template/Assets/Plugins/iOS/`)
+Todas las llamadas P/Invoke de Windows se reescriben hacia `"__Internal"` para enlazarse estáticamente dentro de `UnityFramework`:
+- **`native/xlua/` (`libxlua.a`)**: Lua 5.4.1 + xLua + `ro3_chunk.c` (decodificador de los 13,488 chunks cifrados `LuaT` del cliente).
+- **`unity-template/Assets/Plugins/iOS/fsni_darwin.c`**: Reimplementación POSIX/Darwin de `fsni` (`FileStreamNI`) para leer el VFS sin la DLL de Windows.
+- **`native/tex/` (`ro3_tex.cpp` + `bcdec.h` + `crn_decomp.h` + `etcpak/`)**: Decodificador/transcodificador nativo ARM64 NEON compilado en `libPlugins.a`. Convierte texturas `DXT1`, `DXT5`, `BC7` y `Crunch` a **`ETC2_RGB` / `ETC2_RGBA8`** nativos de Apple Metal (`4x–8x` menos RAM que `RGBA32`), con fallback a `RGBA32` solo cuando el tamaño no es múltiplo de 4.
+- **`unity-template/Assets/Plugins/iOS/stubs_ios.c`**: Stubs nativos C para librerías de PC sin soporte en iOS (`AkUnitySoundEngine`/Wwise, `AVProVideo`, `winuiplugin`, `TXFFmpeg`, `TXSoundTouch`).
+
+### 2. Parches CIL con Mono.Cecil (`tools/IosPatch.cs`)
+Los ensamblados parcheados viven en `unity-template/Assets/Plugins/Game/` y todos los parches están espejados en `tools/IosPatch.cs`:
+- **Redirección de P/Invoke y SQLite**: DLLs de Windows → `"__Internal"`; `sqlite3` → `"__Internal"`; no-op de `SocketExt.SetKeepAlive`.
+- **Integridad y Rutas iOS**: Desactiva verificaciones exclusivas de Windows (`ClientContentTrustVerifier.VerifyDetached`, `RejectReparsePoints`, `LauncherProofGuard`) y redirige `Diagnostics.Dir` a `Application.persistentDataPath/ro3emu`.
+- **Bundles y VFS (`hooks/Bundles.cs`)**: Hook en `AssetBundle.LoadFromFile*` que desempaqueta contenedores `RO3V`, aplica alineación de 16 bytes en `UnityFS v7+`, cambia `m_TargetPlatform` de `19` (`StandaloneWindows64`) a `9` (`iOS`), y transcodifica las texturas `Texture2D` de `.resS` a `ETC2`/`RGBA32` en streaming dentro de `Library/Caches/bundle-cache-v6` (normalizado por ruta relativa para no duplicar caché entre reinstalaciones).
+- **Audio Wwise (`Audio.Runtime.dll`)**: `AD_WwiseManager.ClearWaitLoadEvents` marca `loadedInitBank = true` y ejecuta `ExecuteWaitInitCallbacks()` tras el timeout de `Init.bnk`, evitando el bloqueo del arranque cuando Wwise está stubbeado.
+- **Autenticación + 2FA (`hooks/Auth.cs` + `Happyengine.Network.dll` + `Phonest.Common.dll`)**:
+  - Intercepta `HttpNetworkManager.Obf_Hcd` / `Obf_icd` para autenticar vía `POST /api/auth/login` → modal nativo de 6 dígitos (`POST /api/auth/login/2fa`) → `POST /api/auth/launchcode` → `/sdk/login`, guardando el token en `PlayerPrefs` y mostrando avisos reales de mantenimiento (`503`).
+  - Parchea `Phonest.Common.Utils.GenEncryptKeyFromToken` para usar `/ro3emu/gate-key.pem` de `lagnarok.online` en el handshake RSA de `ms_gate`.
+- **Terreno, Lightmaps y Colisiones (`GPUDrivenTerrain` + `WorldStream` + `TerrainColliderBake`)**:
+  - `GPUDrivenTerrainSetterController.SetAtlas` usa el formato real de `atlasMipmaps[0]` en lugar de `TextureFormat.DXT5` (que abortaba `SubsceneManager` dejando la carga atascada al `95%`).
+  - `TerrainLightmapVTLoader.AllocateNewTexture` y `TerrainRenderTextureUpdater.CopyPageDataToHandle` transcodifican páginas de lightmaps `DXT1/DXT5/BC7` a `ETC2_RGB`/`ETC2_RGBA8` al vuelo.
+  - `ColliderBaker.SetBakeMode` / `CreateBakeStrategy` fuerzan `BakeMode.CPU` (`CPUBakeStrategy`) evitando el error `Kernel 'CSMain' not found`.
+- **UI, Atlas y Lua (`hooks/Textures.cs`, `hooks/Clicks.cs`, `hooks/Lua.cs`, `Ro3Emu.ClientHooks.dll`)**:
+  - `MeshUITextureAtlas` (`Obf_H.Obf_tC.Obf_ahA`) cambiado a `RGBA32`; `Obf_sGA` / `Obf_PGA` enganchados a `Textures.CopyToAtlas` (GPU `Blit` → `CopyTexture`) y `Textures.ClearAtlas`.
+  - `Lua_LazyClass.lua` embebido en `Ro3Ios.Hooks.dll` y enganchado en `HappyEngine.Resource.NewResourceManager.LoadLua*` para tolerar widgets de PC ausentes en móvil.
+  - Desactivados `GraphicsEnhancer` PC overrides (`MaintainPipeline`, `ApplyUrpSettings`, `ApplyCameraSettings`, `ApplyPostEffects`) y desactivados `UiTweaks.HidePassword` / `LoginGmBox.Tick` para permitir login con contraseña real.
+
+### 3. Shell y Shaders Metal (`unity-template/Assets/Shell/` y `Assets/Editor/BuildIos.cs`)
+- **`BuildIos.cs`**: Configura orientación Landscape, `activeInputHandler = 2` (Legacy + InputSystem para que el `Touchscreen` llegue a `InputSystemUIInputModule`), `m_BrgStripping = 2` (Keep All), e importa en CI los shaders built-in de Unity `2022.3.62f3`, TextMeshPro `3.0.9` y `LiberationSans.ttf`.
+- **`GameInit.cs`**: Inicializa `TMP_Settings`, fuente de respaldo y `UIAnimationSettings._instance` con los 9 flags de eventos/animaciones habilitados (necesario para que `UI_Sys_LoginPanel_End` transicione al selector de personaje).
+- **`ShaderFixer.cs` + `hooks/Materials.cs`**: Reemplaza shaders D3D11/PC por puertos Metal en `Ro3Shaders/Game/` (`ROMeta/3DCharacter/BattleBase`, `ShowBase`, `Base/GPUDrivenTerrainAtlas`, `Base/RoThreeWater`, `HappyEngine/UberFx/Particle`, `UberUI/Main`, `UIDefaultEx`, `DualKawaseBlur`, etc.) o fallbacks seguros (`Hidden/Ro3Ios/Fallback`, `Fallback3D`, `Invisible`), desactiva features incompatibles con Metal (manteniendo `GPUDrivenTerrainRenderFeature` activo para `CPUInstance`), y llama `Resources.UnloadUnusedAssets()` al cambiar de escena.
+- **`HudLayout.cs` / `TipClose.cs` / `UiDump.cs` / `ShellProbe.cs`**: SafeArea, botones *Skills* y *Atributos* junto a la Mochila, cierre táctil de tooltips y diagnóstico en `Documents/game_live.log`.
+
+---
+
+## Estructura del Repositorio
+
+```text
+Lro3-iOS/
+├── .github/workflows/build-ipa.yml   # Pipeline CI: Unity GameCI (Linux) -> Xcode Archive + IPA (macOS)
+├── hooks/                            # Ro3Ios.Hooks.dll (Bundles, Materials, Textures, Auth, Lua, Clicks, Platform)
+│   └── Lua/Lua_LazyClass.lua         # Stand-in seguro para vistas/widgets móviles en Lua
+├── native/
+│   ├── tex/                          # ro3_tex.cpp + bcdec.h + crn_decomp.h + etcpak (BCn/Crunch -> ETC2/RGBA32)
+│   └── xlua/                         # Scripts de compilación libxlua.a + ro3_chunk.c
+├── shaders/builtin.txt               # Lista de shaders built-in de Unity 2022.3.62f3 incluidos en el build
+├── tools/IosPatch.cs                 # Replicación completa en Mono.Cecil de todos los parches de DLLs
+└── unity-template/
+    ├── Assets/Editor/BuildIos.cs     # Preparación de shaders/fuentes, PlayerSettings y export Xcode
+    ├── Assets/Plugins/Game/          # Ensamblados del juego pre-parcheados + Ro3Ios.Hooks.dll
+    ├── Assets/Plugins/iOS/           # fsni_darwin.c, stubs_ios.c, libxlua.a
+    ├── Assets/Shell/                 # GameInit, ShaderFixer, WorldCompat, HudLayout, TipClose, UiDump, Ro3Shaders/
+    └── Assets/link.xml               # Reglas de preservación para UnityLinker / IL2CPP
+```
+
+---
+
+## Pipeline CI/CD (`.github/workflows/build-ipa.yml`)
+
+1. **`export-xcode` (`ubuntu-latest` + GameCI `unity-builder`)**:
+   - Descarga los shaders built-in de Unity `2022.3.62f3` y el paquete `com.unity.textmeshpro@3.0.9`.
+   - Ejecuta `BuildIos.ExportXcode` para generar el proyecto Xcode con IL2CPP ARM64 y la base de `UnityFramework`.
+2. **`build-ipa` (`macos-15` / Xcode)**:
+   - Compila `fsni_darwin.c`, `stubs_ios.c`, `ro3_tex.cpp` y `etcpak` (ARM64 `-O3`) dentro de `libPlugins.a`.
+   - Compila el archive de Xcode sin firma (`CODE_SIGNING_ALLOWED=NO`) y empaqueta `Lro3-iOS.ipa`.
+
+---
+
+## Instalación en iPhone (Sideloading)
+
+1. Descarga `Lro3-iOS.ipa` desde la sección [Releases](https://github.com/k3ldon/Lro3-iOS/releases).
+2. Instálalo en tu iPhone/iPad usando **Sideloadly** (o **AltStore / SideStore / TrollStore**).
+3. Copia la carpeta `ro3_Data` del cliente de PC dentro de `Documentos` de la app (`LagnarokRO3`) usando Finder / Apple Devices / iTunes (`UIFileSharingEnabled = true`) o vía AFC/USB.
+4. Abre la app, inicia sesión con tu cuenta e ingresa el código **2FA** si lo tienes activo.
+
+---
+
+## Limitaciones Conocidas (`v1.0.59`)
+
+- **Gráficos en el mundo**: Algunos shaders de props/vegetación o efectos aún caen en fallback magenta/violeta (`IMG_8202`/`IMG_8203`), y el cuerpo del jugador local (`DOTSAnimation` / `Base/ModelObjectAlphaSkin4`) puede aparecer invisible mientras se ven cabello, arma y mascotas.
+- **Audio y Video**: Wwise (`AkUnitySoundEngine`) y `AVProVideo` están stubbeados, por lo que no hay sonido ni cinemáticas de video.
+- **Límite de memoria con certificado gratuito**: Sin el entitlement `increased-memory-limit` (Sideloadly con Apple ID gratuito), iOS impone un tope Jetsam de ~3.3 GB; la transcodificación a ETC2 mantiene el uso actual alrededor de ~241–306 MB en Unity.
