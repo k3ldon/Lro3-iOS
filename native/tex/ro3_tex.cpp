@@ -157,6 +157,7 @@ extern "C" int ro3_decode_texture(
     if (fmt == 28 || fmt == 29)
     {
         crnd::crn_texture_info ti;
+        ti.m_struct_size = sizeof(ti);
         if (!crnd::crnd_get_texture_info(src, src_len, &ti)) return -2;
 
         int inner_fmt = (ti.m_format == cCRNFmtDXT1) ? 10 : 12;
@@ -164,7 +165,7 @@ extern "C" int ro3_decode_texture(
         int levels = std::min(mip_count, (int)ti.m_levels);
         if (levels < 1) levels = 1;
 
-        crnd_unpack_context ctx = crnd::crnd_unpack_begin(src, src_len);
+        auto ctx = crnd::crnd_unpack_begin(src, src_len);
         if (!ctx) return -3;
 
         std::vector<uint8_t> dxt_buf;
@@ -262,6 +263,7 @@ extern "C" int ro3_transcode_texture(
     if (src_fmt == 28 || src_fmt == 29)
     {
         crnd::crn_texture_info ti;
+        ti.m_struct_size = sizeof(ti);
         if (!crnd::crnd_get_texture_info(src, src_len, &ti)) return -2;
 
         int inner_fmt = (ti.m_format == cCRNFmtDXT1) ? 10 : 12;
@@ -269,7 +271,7 @@ extern "C" int ro3_transcode_texture(
         int levels = std::min(mip_count, (int)ti.m_levels);
         if (levels < 1) levels = 1;
 
-        crnd_unpack_context ctx = crnd::crnd_unpack_begin(src, src_len);
+        auto ctx = crnd::crnd_unpack_begin(src, src_len);
         if (!ctx) return -3;
 
         std::vector<uint8_t> dxt_buf;
