@@ -209,7 +209,8 @@ namespace Ro3Ios.Editor
                 {
                     string fname = Path.GetFileName(s);
                     if (fname == "StencilDeferred.shader") continue;
-                    if (string.IsNullOrEmpty(sub) && fname != "Unlit.shader" && fname != "SimpleLit.shader") continue;
+                    if (sub == "Particles" && fname != "ParticlesUnlit.shader") continue;
+                    if (string.IsNullOrEmpty(sub) && fname != "Unlit.shader") continue;
                     string rawText = File.ReadAllText(s);
                     var m = shaderNameRe.Match(rawText);
                     if (!m.Success) continue;
