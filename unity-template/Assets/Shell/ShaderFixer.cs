@@ -89,6 +89,8 @@ namespace Ro3Ios.Shell
         {
             Ro3Ios.Hooks.Materials.FixPipelineAsset(GraphicsSettings.renderPipelineAsset);
             DisablePostProcessing();
+            if (Time.frameCount > 300)
+                Resources.UnloadUnusedAssets();
 
             if (RenderSettings.skybox != null && RenderSettings.skybox.shader != null &&
                 (!RenderSettings.skybox.shader.isSupported || RenderSettings.skybox.shader.name == "Hidden/InternalErrorShader"))

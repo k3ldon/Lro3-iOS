@@ -115,6 +115,9 @@ namespace Ro3Ios.Shell
                     }
                 Debug.Log($"[Ro3Ios] input InputSystem.devices=[{string.Join(", ", list)}] touchSupported={Input.touchSupported}");
             }
+            long allocMb = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / (1024 * 1024);
+            long resMb = UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / (1024 * 1024);
+            Debug.Log($"[Ro3Ios] memory: unityAlloc={allocMb} MB unityReserved={resMb} MB");
         }
 
         private static void LogRendererFeatures(Camera cam)

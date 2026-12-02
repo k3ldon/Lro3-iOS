@@ -18,12 +18,12 @@ public static class Bundles
     private static int _transcodeLogs;
 
     [DllImport("__Internal")]
-    private static extern uint ro3_calc_rgba_size(int width, int height, int mipCount);
+    private static extern uint ro3_calc_out_size(int srcFmt, int width, int height, int mipCount, out int outUnityFmt);
 
     [DllImport("__Internal")]
-    private static extern int ro3_decode_texture(
-        int fmt, byte[] src, uint srcLen, int width, int height, int mipCount,
-        byte[] dst, uint dstCap, out int outMipCount);
+    private static extern int ro3_transcode_texture(
+        int srcFmt, byte[] src, uint srcLen, int width, int height, int mipCount,
+        byte[] dst, uint dstCap, out int outUnityFmt, out int outMipCount);
 
     public static AssetBundle LoadFromFile(string path) => LoadFromFile(path, 0u, 0ul);
     public static AssetBundle LoadFromFile(string path, uint crc) => LoadFromFile(path, crc, 0ul);
@@ -46,10 +46,10 @@ public static class Bundles
     private static string CacheDir()
     {
         if (_cacheDir != null) return _cacheDir;
-        string dir = Path.Combine(Application.temporaryCachePath, "bundle-cache-v5");
+        string dir = Path.Combine(Application.temporaryCachePath, "bundle-cache-v6");
         Directory.CreateDirectory(dir);
 
-        foreach (var legacy in new[] { "bundle-cache", "bundle-cache-v2", "bundle-cache-v3", "bundle-cache-v4" })
+        foreach (var legacy in new[] { "bundle-cache", "bundle-cache-v2", "bundle-cache-v3", "bundle-cache-v4", "bundle-cache-v5" })
         {
             try
             {
@@ -372,7 +372,7 @@ public static class Bundles
                         if (_transcodeLogs < 15)
                         {
                             _transcodeLogs++;
-                            Debug.Log($"[Ro3Ios.Bundles] Transcoded {convertedTex} BC/Crunch textures -> RGBA32 (+{resSAppended / 1024} KB) in {Path.GetFileName(srcPath)}");
+                            Debug.Log($"[Ro3Ios.Bundles] Transcoded {convertedTex} BC/Crunch textures -> ETC2/RGBA32 (+{resSAppended / 1024} KB) in {Path.GetFileName(srcPath)}");
                         }
                     }
                 }
@@ -548,15 +548,15 @@ public static class Bundles
             if (sSz == 0 || sPathLen <= 0 || sdOff + 16 + sPathLen > (int)byteSz) continue;
             if ((long)sOff + sSz > origResSSize) continue;
 
-            uint rgbaSize = ro3_calc_rgba_size(w, h, mipCnt);
-            if (rgbaSize == 0) continue;
+            uint outCap = ro3_calc_out_size(fmt, w, h, mipCnt, out _);
+            if (outCap == 0) continue;
 
             if (srcBuf == null || srcBuf.Length < (int)sSz) srcBuf = new byte[sSz];
             outFs.Position = resSBase + (long)sOff;
             if (ReadExact(outFs, srcBuf, 0, (int)sSz) != (int)sSz) continue;
 
-            if (dstBuf == null || dstBuf.Length < (int)rgbaSize) dstBuf = new byte[rgbaSize];
-            int decodedLen = ro3_decode_texture(fmt, srcBuf, sSz, w, h, mipCnt, dstBuf, rgbaSize, out int outMips);
+            if (dstBuf == null || dstBuf.Length < (int)outCap) dstBuf = new byte[outCap];
+            int decodedLen = ro3_transcode_texture(fmt, srcBuf, sSz, w, h, mipCnt, dstBuf, outCap, out int outUnityFmt, out int outMips);
             if (decodedLen <= 0) continue;
 
             long newResOff = origResSSize + resSAppended;
@@ -566,7 +566,7 @@ public static class Bundles
 
             // Patch Texture2D fields in-place (object size unchanged!)
             WriteU32LE(objBuf, q + 8, (uint)decodedLen);      // m_CompleteImageSize
-            WriteI32LE(objBuf, q + 16, 4);                    // m_TextureFormat = TextureFormat.RGBA32 (4)
+            WriteI32LE(objBuf, q + 16, outUnityFmt);          // m_TextureFormat = ETC2_RGB(45) / ETC2_RGBA8(47) / RGBA32(4)
             WriteI32LE(objBuf, q + 20, outMips);              // m_MipCount
             WriteU64LE(objBuf, sdOff, (ulong)newResOff);      // m_StreamData.offset
             WriteU32LE(objBuf, sdOff + 8, (uint)decodedLen);  // m_StreamData.size

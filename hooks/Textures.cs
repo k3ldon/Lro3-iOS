@@ -16,9 +16,9 @@ namespace Ro3Ios.Hooks
         private static byte[] _lightmapPageRgba;
 
         [DllImport("__Internal")]
-        private static extern int ro3_decode_texture(
-            int fmt, byte[] src, uint srcLen, int width, int height, int mipCount,
-            byte[] dst, uint dstCap, out int outMipCount);
+        private static extern int ro3_transcode_texture(
+            int srcFmt, byte[] src, uint srcLen, int width, int height, int mipCount,
+            byte[] dst, uint dstCap, out int outUnityFmt, out int outMipCount);
 
         public static TextureFormat GetTerrainAtlasFormat(Texture2D[] mipmaps)
         {
@@ -37,9 +37,10 @@ namespace Ro3Ios.Hooks
             int id = (int)fmt;
             if (id != 10 && id != 12 && id != 25 && SystemInfo.SupportsTextureFormat(fmt))
                 return fmt;
+            TextureFormat target = (id == 10) ? TextureFormat.ETC2_RGB : TextureFormat.ETC2_RGBA8;
             if (_lightmapLogCount++ < 5)
-                Debug.Log($"[Ro3Ios.Textures] Lightmap format {fmt} ({id}) unsupported on Metal -> RGBA32");
-            return TextureFormat.RGBA32;
+                Debug.Log($"[Ro3Ios.Textures] Lightmap format {fmt} ({id}) unsupported on Metal -> {target}");
+            return target;
         }
 
         public static unsafe bool TryCopyLightmapPageRgba32(
@@ -54,18 +55,11 @@ namespace Ro3Ios.Hooks
             if (pageBytes == null || blockWidth <= 0 || blockHeight <= 0 || blockSizeBytes <= 0 || pageBlockCountY <= 0)
                 return false;
 
-            int texBlocksX = rowByteLengthInTexture / blockSizeBytes;
             int pageBlocksX = rowByteLengthInPage / blockSizeBytes;
-            if (texBlocksX <= 0 || pageBlocksX <= 0) return false;
+            if (pageBlocksX <= 0) return false;
 
-            int texWidth = texBlocksX * blockWidth;
             int pageW = pageBlocksX * blockWidth;
             int pageH = pageBlockCountY * blockHeight;
-
-            int dstBlockIdx = targetOffset / blockSizeBytes;
-            int dstPixelY = (dstBlockIdx / texBlocksX) * blockHeight;
-            int dstPixelX = (dstBlockIdx % texBlocksX) * blockWidth;
-
             uint srcLen = (uint)(pageBlocksX * pageBlockCountY * blockSizeBytes);
             if (sourceOffset < 0 || sourceOffset + (int)srcLen > pageBytes.Length) return false;
 
@@ -78,21 +72,24 @@ namespace Ro3Ios.Hooks
                 srcSlice = _lightmapPageSrc;
             }
 
-            uint rgbaNeed = (uint)(pageW * pageH * 4);
-            if (_lightmapPageRgba == null || _lightmapPageRgba.Length < (int)rgbaNeed)
-                _lightmapPageRgba = new byte[rgbaNeed];
+            // ETC2_RGB (45) = 8 B/block (same as DXT1), ETC2_RGBA8 (47) = 16 B/block (same as DXT5/BC7),
+            // so targetOffset and rowByteLengthInTexture match block-for-block!
+            int outBpb = (fmtId == 10) ? 8 : 16;
+            uint outNeed = (uint)(pageBlocksX * pageBlockCountY * outBpb);
+            if (_lightmapPageRgba == null || _lightmapPageRgba.Length < (int)outNeed)
+                _lightmapPageRgba = new byte[outNeed];
 
-            int decoded = ro3_decode_texture(fmtId, srcSlice, srcLen, pageW, pageH, 1, _lightmapPageRgba, rgbaNeed, out _);
-            if (decoded <= 0) return false;
+            int encoded = ro3_transcode_texture(fmtId, srcSlice, srcLen, pageW, pageH, 1, _lightmapPageRgba, outNeed, out _, out _);
+            if (encoded <= 0) return false;
 
             byte* dstBase = (byte*)handle.GetUnsafePtr();
             int dstLen = handle.Length;
-            int rowBytes = pageW * 4;
-            for (int r = 0; r < pageH; r++)
+            int srcRowBytes = pageBlocksX * outBpb;
+            for (int r = 0; r < pageBlockCountY; r++)
             {
-                int dstByteOff = ((dstPixelY + r) * texWidth + dstPixelX) * 4;
-                if (dstByteOff < 0 || dstByteOff + rowBytes > dstLen) break;
-                Marshal.Copy(_lightmapPageRgba, r * rowBytes, (IntPtr)(dstBase + dstByteOff), rowBytes);
+                int dstOff = targetOffset + r * rowByteLengthInTexture;
+                if (dstOff < 0 || dstOff + srcRowBytes > dstLen) break;
+                Marshal.Copy(_lightmapPageRgba, r * srcRowBytes, (IntPtr)(dstBase + dstOff), srcRowBytes);
             }
             return true;
         }

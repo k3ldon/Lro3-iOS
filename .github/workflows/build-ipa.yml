@@ -128,7 +128,10 @@ jobs:
             unity-template/Assets/Plugins/iOS/stubs_ios.c
           clang++ -c -arch arm64 -isysroot "$ISYSROOT" -miphoneos-version-min=14.0 -O3 -fPIC \
             -std=c++14 -fno-strict-aliasing -Inative/tex \
-            native/tex/ro3_tex.cpp -o ro3_tex.o
+            native/tex/ro3_tex.cpp \
+            native/tex/etcpak/ProcessRGB.cpp \
+            native/tex/etcpak/Tables.cpp \
+            native/tex/etcpak/Dither.cpp
           mv *.o native-build/
           ar rcs xcode/Libraries/libPlugins.a native-build/*.o
           echo "Created xcode/Libraries/libPlugins.a"
@@ -181,8 +184,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist version in project =="
-          plutil -replace CFBundleVersion -string "58" Unity-iPhone/Info.plist || true
-          plutil -replace CFBundleShortVersionString -string "1.0.58" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleVersion -string "59" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleShortVersionString -string "1.0.59" Unity-iPhone/Info.plist || true
 
           echo "== Compiling Unity-iPhone with xcodebuild..."
           xcodebuild -project Unity-iPhone.xcodeproj \
@@ -210,8 +213,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist build version to invalidate SpringBoard icon cache..."
-          plutil -replace CFBundleVersion -string "58" "$APP_DIR/Info.plist" || true
-          plutil -replace CFBundleShortVersionString -string "1.0.58" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleVersion -string "59" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleShortVersionString -string "1.0.59" "$APP_DIR/Info.plist" || true
 
           zip -r9 Lro3-iOS.ipa Payload/
           ls -lh Lro3-iOS.ipa
