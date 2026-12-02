@@ -14,8 +14,21 @@ namespace Ro3Ios.Hooks
         private const string ServerBase = "https://lagnarok.online";
         private const string PrefToken = "ro3ios_web_token";
         private const string PrefAccount = "ro3ios_web_account";
+        private const string DefaultGatePublicKeyPem =
+            "-----BEGIN RSA PUBLIC KEY-----\n" +
+            "MIIBCgKCAQEA+fpznUoI8qW6Dw5LC24Y2Iu/2tzYMVQc34kKcdz5rWFopYHHlPHp\n" +
+            "l+hePEQsw+TDbCy9uMl54jnIAURh8aIS2fG9uQMGTVINQxTBD3/yczHY7imEy8+t\n" +
+            "KJ/AB7dY1LYj5X/Kh4sQmBsyxw3JE0ZHnmxG9cuQBn25fjO9nGDQblFeGe9MIORS\n" +
+            "iFH2sWuLUvIcSj9I8eL/wtegdIuKJfQmhEf1GgS+iZRU+E0uUjcspkC+iuXd352y\n" +
+            "VuWqBSSdZa2lygfgsu6XI1MWk4dsjvHUplcxYsPvQvHTpw208J2D6ceIg19cFcg8\n" +
+            "4/Kd8WWfqCiiCIDy0kNV94fHAZUxHpREMQIDAQAB\n" +
+            "-----END RSA PUBLIC KEY-----";
 
         private static bool _pending;
+        private static volatile string _gateKeyPem = DefaultGatePublicKeyPem;
+        private static bool _gateKeyFetched;
+
+        public static string GetGatePublicKeyPem() => _gateKeyPem;
 
         [Serializable]
         private class LoginReq
@@ -88,6 +101,9 @@ namespace Ro3Ios.Hooks
 
             string webToken = null;
             string account = identity;
+
+            if (!_gateKeyFetched)
+                yield return FetchGateKey();
 
             // 1. Try saved launcher session first (skips re-entering 2FA on relaunch)
             string savedAcc = PlayerPrefs.GetString(PrefAccount, "");
@@ -228,6 +244,25 @@ namespace Ro3Ios.Hooks
             }
 
             yield return ExchangeLaunchCode(account, launchCode, Finish);
+        }
+
+        private static IEnumerator FetchGateKey()
+        {
+            using (var req = UnityWebRequest.Get(ServerBase + "/ro3emu/gate-key.pem"))
+            {
+                req.timeout = 5;
+                yield return req.SendWebRequest();
+                if (req.result == UnityWebRequest.Result.Success)
+                {
+                    string pem = req.downloadHandler?.text;
+                    if (!string.IsNullOrEmpty(pem) && pem.Contains("BEGIN RSA PUBLIC KEY"))
+                    {
+                        _gateKeyPem = pem.Replace("\r\n", "\n").Trim();
+                        _gateKeyFetched = true;
+                        Debug.Log("[Ro3Ios.Auth] Fetched gate-key.pem from lagnarok.online");
+                    }
+                }
+            }
         }
 
         private static IEnumerator VerifyTwoFa(string challenge, string code, Action<ApiResponse> done)

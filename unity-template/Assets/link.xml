@@ -25,4 +25,16 @@
   <assembly fullname="Render" preserve="all"/>
   <assembly fullname="HUD" preserve="all"/>
   <assembly fullname="Obfuz.Runtime" preserve="all"/>
+  <assembly fullname="Phonest.Client" preserve="all"/>
+  <assembly fullname="Phonest.ClientForUnity" preserve="all"/>
+  <assembly fullname="Phonest.Common" preserve="all"/>
+  <assembly fullname="Phonest.Core" preserve="all"/>
+  <assembly fullname="Phonest.GameHost" preserve="all"/>
+  <assembly fullname="Phonest.Net" preserve="all"/>
+  <assembly fullname="Phonest.Proto" preserve="all"/>
+  <assembly fullname="Phonest.Rpc" preserve="all"/>
+  <assembly fullname="BouncyCastle.Crypto" preserve="all"/>
+  <assembly fullname="MessagePack" preserve="all"/>
+  <assembly fullname="MessagePack.Annotations" preserve="all"/>
+  <assembly fullname="Google.Protobuf" preserve="all"/>
 </linker>

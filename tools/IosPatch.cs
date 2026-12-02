@@ -37,6 +37,7 @@ var luaOverride = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Single(m 
 var luaOverrideBytes = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Single(m => m.Name == "OverrideBytes");
 var authStart2 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`2"));
 var authStart3 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`3"));
+var getGatePem = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "GetGatePublicKeyPem");
 
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(managed);
@@ -216,9 +217,22 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 platformChecks++;
             }
 
+            if (type.FullName == "Phonest.Common.Utils" && method.Name == "GenEncryptKeyFromToken" && method.HasBody)
+            {
+                foreach (var ins in method.Body.Instructions)
+                {
+                    if (ins.OpCode == OpCodes.Ldstr && ins.Operand is string s && s.Contains("BEGIN RSA PUBLIC KEY"))
+                    {
+                        ins.OpCode = OpCodes.Call;
+                        ins.Operand = asm.MainModule.ImportReference(getGatePem);
+                        platformChecks++;
+                    }
+                }
+            }
+
             if (type.FullName == "HttpNetworkManager" && (method.Name == "Obf_Hcd" || method.Name == "Obf_icd") && method.HasBody)
             {
-                var target = method.Name == "Obf_Hcd" ? authStart2 : authStart3;
+                var authTarget = method.Name == "Obf_Hcd" ? authStart2 : authStart3;
                 method.Body.ExceptionHandlers.Clear();
                 method.Body.Variables.Clear();
                 method.Body.Instructions.Clear();
@@ -227,7 +241,7 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 il.Append(il.Create(OpCodes.Ldarg_1));
                 il.Append(il.Create(OpCodes.Ldarg_2));
                 il.Append(il.Create(OpCodes.Ldarg_3));
-                il.Append(il.Create(OpCodes.Call, asm.MainModule.ImportReference(target)));
+                il.Append(il.Create(OpCodes.Call, asm.MainModule.ImportReference(authTarget)));
                 il.Append(il.Create(OpCodes.Ret));
                 platformChecks++;
             }
