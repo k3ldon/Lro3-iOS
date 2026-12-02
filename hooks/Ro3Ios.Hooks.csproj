@@ -4,6 +4,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ClientManaged Condition="'$(ClientManaged)' == '' and Exists('D:\Lagnarok\Client\ro3_Data\Managed')">D:\Lagnarok\Client\ro3_Data\Managed</ClientManaged>
     <ClientManaged Condition="'$(ClientManaged)' == ''">$(MSBuildThisFileDirectory)..\..\Client\Ragnarok3\ro3_Data\Managed</ClientManaged>
     <NoWarn>$(NoWarn);MSB3277;CS1701;CS1702</NoWarn>

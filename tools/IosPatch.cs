@@ -33,6 +33,9 @@ var fixLoaded = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Singl
 var fixInstance = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Single(m => m.Name == "FixInstance");
 var copyToAtlas = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "CopyToAtlas");
 var clearAtlas = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "ClearAtlas");
+var getTerrainAtlasFmt = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "GetTerrainAtlasFormat");
+var getSafeLmFmt = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "GetSafeLightmapFormat");
+var tryCopyLmPage = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "TryCopyLightmapPageRgba32");
 var luaOverride = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Single(m => m.Name == "OverridePath");
 var luaOverrideBytes = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Single(m => m.Name == "OverrideBytes");
 var authStart2 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`2"));
@@ -214,6 +217,74 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 il.InsertBefore(first, il.Create(OpCodes.Brfalse, original));
                 il.InsertBefore(first, il.Create(OpCodes.Ret));
                 il.InsertBefore(first, original);
+                platformChecks++;
+            }
+
+            if (type.FullName == "HappyEngine.GPUDrivenTerrain.GPUDrivenTerrainSetterController" && method.Name == "SetAtlas" && method.HasBody)
+            {
+                var atlasMipmapsField = type.Fields.Single(f => f.Name == "atlasMipmaps");
+                var hit = method.Body.Instructions.FirstOrDefault(ins =>
+                    ins.OpCode == OpCodes.Ldc_I4_S && Convert.ToInt32(ins.Operand) == 12);
+                if (hit != null)
+                {
+                    hit.OpCode = OpCodes.Ldarg_0;
+                    hit.Operand = null;
+                    var il = method.Body.GetILProcessor();
+                    il.InsertAfter(hit, il.Create(OpCodes.Call, asm.MainModule.ImportReference(getTerrainAtlasFmt)));
+                    il.InsertAfter(hit, il.Create(OpCodes.Ldfld, atlasMipmapsField));
+                    platformChecks++;
+                }
+            }
+
+            if (type.FullName == "HappyEngine.WorldStream.WorldStreamTool.TerrainLightmapVTLoader" && method.Name == "AllocateNewTexture" && method.HasBody)
+            {
+                var ldfldFmt = method.Body.Instructions.FirstOrDefault(ins =>
+                    ins.OpCode == OpCodes.Ldfld && ins.Operand is FieldReference fr && fr.Name == "textureFormat");
+                if (ldfldFmt != null)
+                {
+                    var il = method.Body.GetILProcessor();
+                    il.InsertAfter(ldfldFmt, il.Create(OpCodes.Call, asm.MainModule.ImportReference(getSafeLmFmt)));
+                    platformChecks++;
+                }
+            }
+
+            if (type.FullName == "HappyEngine.WorldStream.WorldStreamTool.TerrainRenderTextureUpdater" && method.Name == "CopyPageDataToHandle" && method.HasBody)
+            {
+                var hdrField = type.Fields.Single(f => f.Name == "m_Header");
+                var pageInfoField = type.Fields.Single(f => f.Name == "m_PageInfo");
+                var hdrType = hdrField.FieldType.Resolve();
+                var pageType = pageInfoField.FieldType.Resolve();
+                var fTexFmt = hdrType.Fields.Single(f => f.Name == "textureFormat");
+                var fBlockW = hdrType.Fields.Single(f => f.Name == "blockWidth");
+                var fBlockH = hdrType.Fields.Single(f => f.Name == "blockHeight");
+                var fBlockSz = hdrType.Fields.Single(f => f.Name == "blockSizeBytes");
+                var fPageBlockY = pageType.Fields.Single(f => f.Name == "pageBlockCountY");
+                var first = method.Body.Instructions[0];
+                var il = method.Body.GetILProcessor();
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_1));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_2));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_3));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_S, method.Parameters[3]));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_S, method.Parameters[4]));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_S, method.Parameters[5]));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
+                il.InsertBefore(first, il.Create(OpCodes.Ldfld, hdrField));
+                il.InsertBefore(first, il.Create(OpCodes.Ldfld, fTexFmt));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
+                il.InsertBefore(first, il.Create(OpCodes.Ldfld, hdrField));
+                il.InsertBefore(first, il.Create(OpCodes.Ldfld, fBlockW));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
+                il.InsertBefore(first, il.Create(OpCodes.Ldfld, hdrField));
+                il.InsertBefore(first, il.Create(OpCodes.Ldfld, fBlockH));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
+                il.InsertBefore(first, il.Create(OpCodes.Ldfld, hdrField));
+                il.InsertBefore(first, il.Create(OpCodes.Ldfld, fBlockSz));
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
+                il.InsertBefore(first, il.Create(OpCodes.Ldflda, pageInfoField));
+                il.InsertBefore(first, il.Create(OpCodes.Ldfld, fPageBlockY));
+                il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(tryCopyLmPage)));
+                il.InsertBefore(first, il.Create(OpCodes.Brfalse_S, first));
+                il.InsertBefore(first, il.Create(OpCodes.Ret));
                 platformChecks++;
             }
 

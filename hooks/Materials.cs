@@ -39,6 +39,13 @@ public static class Materials
 
     private static readonly HashSet<int> FixedPipelines = new HashSet<int>();
     private static readonly HashSet<int> DisabledFeatures = new HashSet<int>();
+    private static readonly HashSet<string> KeepFeatureTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        // On mobile/iOS WS_WorldStreamProxy forces GPUDrivenTerrainBase.SelectedComputeMode = CPUInstance,
+        // so TerrainBuildCS is never dispatched even though the serialized field exists on the feature.
+        "GPUDrivenTerrainRenderFeature",
+    };
+
     private static readonly HashSet<string> BrokenFeatureTypes = new HashSet<string>(StringComparer.Ordinal)
     {
         "OffScreenParticleRenderFeature",
@@ -121,6 +128,7 @@ public static class Materials
     private static void TryDisableFeature(ScriptableObject feature, string reason)
     {
         if (feature == null) return;
+        if (KeepFeatureTypes.Contains(feature.GetType().Name)) return;
         if (!DisabledFeatures.Add(feature.GetInstanceID())) return;
         try
         {
