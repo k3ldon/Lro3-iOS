@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using UnityEngine;
 
@@ -248,7 +250,7 @@ namespace Ro3Ios.Shell
                             Debug.Log($"[Ro3Ios] DOTS '{FullPath(mr.transform)}' on={mr.enabled && mr.gameObject.activeInHierarchy} mat='{(m ? m.name : "none")}' sh={sh} orig={orig} tex={(t0 ? t0.name : "none")} kw=[{kw}]");
                         }
                     }
-                    Debug.Log($"[Ro3Ios] DOTS proxy summary ({proxyDict.Count} proxies):\n" +
+                    Debug.Log($"[Ro3Ios] DOTS proxy summary ({((ICollection)proxyDict).Count} proxies):\n" +
                               string.Join("\n", summary.Select(kv => $"  {kv.Value,4} x {kv.Key}")));
                 }
 
