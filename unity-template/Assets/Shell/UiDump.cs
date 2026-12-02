@@ -220,54 +220,60 @@ namespace Ro3Ios.Shell
                     Debug.Log($"[Ro3Ios] SMR '{FullPath(smr.transform)}' on={smr.enabled && smr.gameObject.activeInHierarchy} mat='{(m ? m.name : "none")}' sh={sh} orig={orig} kw=[{kw}]");
                 }
 
-                // Inspect local player / dots character renderers
-                var dotsMeshes = FindObjectsOfType<MeshRenderer>()
-                    .Where(r => r.name.IndexOf("Player", StringComparison.OrdinalIgnoreCase) >= 0
-                             || r.name.IndexOf("Model_Body", StringComparison.OrdinalIgnoreCase) >= 0
-                             || r.name.IndexOf("Body", StringComparison.OrdinalIgnoreCase) >= 0
-                             || FullPath(r.transform).IndexOf("LocalPlayer", StringComparison.OrdinalIgnoreCase) >= 0)
-                    .Take(25).ToArray();
-                if (dotsMeshes.Length > 0)
+                // Inspect local player / dots character renderers via DOTSAnimationManager.Instance.proxyInfos
+                var dotsMgrType = Type.GetType("HappyEngine.DOTSAnimation.DOTSAnimationManager, Happyengine.DOTSAnimation.Runtime");
+                var dotsMgr = dotsMgrType?.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+                var proxyDict = dotsMgr != null ? dotsMgrType.GetField("proxyInfos", any)?.GetValue(dotsMgr) as System.Collections.IDictionary : null;
+                if (proxyDict != null)
                 {
-                    Debug.Log($"[Ro3Ios] Body/Player MeshRenderers: {dotsMeshes.Length}");
-                    foreach (var mr in dotsMeshes)
+                    int printed = 0;
+                    var summary = new System.Collections.Generic.Dictionary<string, int>();
+                    foreach (var pInfo in proxyDict.Values)
                     {
+                        var proxy = pInfo.GetType().GetProperty("Proxy", any)?.GetValue(pInfo) ?? pInfo.GetType().GetField("Proxy", any)?.GetValue(pInfo);
+                        if (proxy == null) continue;
+                        var pRend = proxy.GetType().GetProperty("Renderer", any)?.GetValue(proxy);
+                        var mr = pRend?.GetType().GetProperty("MeshRenderer", any)?.GetValue(pRend) as MeshRenderer;
+                        if (mr == null) continue;
                         var m = mr.sharedMaterial;
-                        string orig = m && ShaderFixer.OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-";
                         string sh = m && m.shader ? m.shader.name : "none";
-                        string kw = m ? string.Join(",", m.shaderKeywords) : "";
-                        float cut = m && m.HasProperty("_Cutoff") ? m.GetFloat("_Cutoff") : -1f;
-                        Debug.Log($"[Ro3Ios] BodyMR '{FullPath(mr.transform)}' on={mr.enabled && mr.gameObject.activeInHierarchy} mat='{(m ? m.name : "none")}' sh={sh} orig={orig} cut={cut:0.##} kw=[{kw}]");
+                        string orig = m && ShaderFixer.OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-";
+                        string k = $"{sh} <- {orig} (on={mr.enabled && mr.gameObject.activeInHierarchy})";
+                        summary[k] = (summary.TryGetValue(k, out var c) ? c : 0) + 1;
+                        if (printed < 12)
+                        {
+                            printed++;
+                            string kw = m ? string.Join(",", m.shaderKeywords) : "";
+                            var t0 = m && m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : (m && m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null);
+                            Debug.Log($"[Ro3Ios] DOTS '{FullPath(mr.transform)}' on={mr.enabled && mr.gameObject.activeInHierarchy} mat='{(m ? m.name : "none")}' sh={sh} orig={orig} tex={(t0 ? t0.name : "none")} kw=[{kw}]");
+                        }
                     }
+                    Debug.Log($"[Ro3Ios] DOTS proxy summary ({proxyDict.Count} proxies):\n" +
+                              string.Join("\n", summary.Select(kv => $"  {kv.Value,4} x {kv.Key}")));
                 }
 
-                // Inspect BatchRendererGroup / Subscene MaterialManager materials
-                var mmType = Type.GetType("HappyEngine.CustomScene.Runtime.Rendering.MaterialManager, HappyEngine.CustomScene");
-                var srType = Type.GetType("HappyEngine.CustomScene.Runtime.Rendering.SubsceneRenderer, HappyEngine.CustomScene");
-                if (srType != null && mmType != null)
+                // Inspect BatchRendererGroup / Subscene MaterialManager & GrassRenderer via WorldStreamFacade.Instance.World.SubsceneManager
+                var wsType = Type.GetType("HappyEngine.WorldStream.WorldStreamTool.WorldStreamFacade, Happyengine.WorldStream.Runtime");
+                var ws = wsType?.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+                var world = ws != null ? wsType.GetProperty("World", any)?.GetValue(ws) : null;
+                var sm = world != null ? world.GetType().GetProperty("SubsceneManager", any)?.GetValue(world) : null;
+                if (sm != null)
                 {
-                    var dictField = mmType.GetField("_materialDict", any);
-                    foreach (var sr in Resources.FindObjectsOfTypeAll(srType))
+                    var sr = sm.GetType().GetProperty("Renderer", any)?.GetValue(sm);
+                    var mm = sr?.GetType().GetProperty("MaterialManager", any)?.GetValue(sr);
+                    var dict = mm?.GetType().GetField("_materialDict", any)?.GetValue(mm) as System.Collections.IDictionary;
+                    if (dict != null)
                     {
-                        var mm = srType.GetProperty("MaterialManager", any)?.GetValue(sr);
-                        var dict = mm != null ? dictField?.GetValue(mm) as System.Collections.IDictionary : null;
-                        if (dict == null) continue;
                         var groups = dict.Values.Cast<Material>().Where(m => m != null)
                             .GroupBy(m => $"{(m.shader ? m.shader.name : "null")} <- {(ShaderFixer.OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-")}")
                             .OrderByDescending(g => g.Count()).Take(30)
                             .Select(g => $"  {g.Count(),4} x {g.Key} (ex: {g.First().name})");
                         Debug.Log($"[Ro3Ios] BRG MaterialManager ({dict.Count} mats):\n" + string.Join("\n", groups));
                     }
-                }
 
-                // Inspect GrassRenderer materials
-                var grType = Type.GetType("HappyEngine.CustomScene.Runtime.Grass.GrassRenderer, HappyEngine.CustomScene");
-                if (grType != null)
-                {
-                    var mf = grType.GetField("_materials", any);
-                    foreach (var gr in Resources.FindObjectsOfTypeAll(grType))
+                    var gr = sm.GetType().GetProperty("GrassRenderer", any)?.GetValue(sm);
+                    if (gr?.GetType().GetField("_materials", any)?.GetValue(gr) is Material[] mats)
                     {
-                        if (!(mf?.GetValue(gr) is Material[] mats)) continue;
                         var summary = mats.Where(m => m != null).Select(m => $"{m.name}:{(m.shader ? m.shader.name : "null")}<-{(ShaderFixer.OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-")}");
                         Debug.Log($"[Ro3Ios] GrassRenderer mats ({mats.Length}): {string.Join(", ", summary.Take(15))}");
                     }

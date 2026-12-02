@@ -10,6 +10,7 @@ public static class Materials
 {
     public static Func<Shader, Shader> Remap { get; set; }
     public static Action<Material> Fix { get; set; }
+    public static Action<Material, string> RecordOriginal { get; set; }
 
     private static readonly Type Graphic = Type.GetType("UnityEngine.UI.Graphic, UnityEngine.UI");
     private static readonly PropertyInfo GraphicMaterial = Graphic?.GetProperty("material");
@@ -300,16 +301,23 @@ public static class Materials
 
     public static Material Create(Shader shader)
     {
+        string origName = shader != null ? shader.name : null;
         var replacement = Remap?.Invoke(shader);
-        return new Material(replacement != null ? replacement : shader);
+        var mat = new Material(replacement != null ? replacement : shader);
+        if (!string.IsNullOrEmpty(origName) && replacement != null && replacement != shader)
+            RecordOriginal?.Invoke(mat, origName);
+        return mat;
     }
 
     public static Material Copy(Material source)
     {
+        string origName = source != null && source.shader != null ? source.shader.name : null;
         var copy = new Material(source);
         var replacement = Remap?.Invoke(copy.shader);
         if (replacement != null)
         {
+            if (!string.IsNullOrEmpty(origName) && replacement != copy.shader)
+                RecordOriginal?.Invoke(copy, origName);
             copy.shader = replacement;
         }
         return copy;

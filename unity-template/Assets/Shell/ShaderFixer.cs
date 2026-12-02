@@ -50,6 +50,28 @@ namespace Ro3Ios.Shell
                 if (s != null && !_ours.ContainsKey(s.name))
                     _ours[s.name] = s;
             }
+            if (_ours.TryGetValue("Base/ModelObjectAlphaSkin4", out var skin4))
+            {
+                foreach (var alias in new[]
+                {
+                    "Base/ModelObjectAlphaSkin", "Base/ModelObjectAlphaSkin2",
+                    "GPUSkinning/GPUSkinning_Specular_Skin2", "GPUSkinning/GPUSkinning_Specular_Skin4",
+                    "GPUSkinning/GPUSkinning_Unlit_Skin2", "GPUSkinning/GPUSkinning_Unlit_Skin4",
+                })
+                {
+                    if (!_ours.ContainsKey(alias)) _ours[alias] = skin4;
+                }
+            }
+            if (_ours.TryGetValue("ROMeta/3DCharacter/BattleBase", out var battleBase))
+            {
+                foreach (var alias in new[]
+                {
+                    "ROMeta/3DCharacter/BattleBaseSkin", "ROMeta/3DCharacter/BattleBaseSkin2", "ROMeta/3DCharacter/BattleBaseSkin4",
+                })
+                {
+                    if (!_ours.ContainsKey(alias)) _ours[alias] = battleBase;
+                }
+            }
             var d3dList = Resources.Load<TextAsset>("Ro3D3DShaders");
             if (d3dList != null)
             {
@@ -66,6 +88,12 @@ namespace Ro3Ios.Shell
 
             Ro3Ios.Hooks.Materials.Remap = Replacement;
             Ro3Ios.Hooks.Materials.Fix = Fix;
+            Ro3Ios.Hooks.Materials.RecordOriginal = (m, orig) =>
+            {
+                if (m == null || string.IsNullOrEmpty(orig)) return;
+                int id = m.GetInstanceID();
+                if (!OriginalShader.ContainsKey(id)) OriginalShader[id] = orig;
+            };
             Ro3Ios.Hooks.Materials.FixPipelineAsset(GraphicsSettings.renderPipelineAsset);
             SceneManager.sceneLoaded += OnSceneLoaded;
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
