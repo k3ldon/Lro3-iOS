@@ -164,7 +164,7 @@ extern "C" int ro3_decode_texture(
         int levels = std::min(mip_count, (int)ti.m_levels);
         if (levels < 1) levels = 1;
 
-        crnd::crn_unpack_context ctx = crnd::crnd_unpack_begin(src, src_len);
+        crnd_unpack_context ctx = crnd::crnd_unpack_begin(src, src_len);
         if (!ctx) return -3;
 
         std::vector<uint8_t> dxt_buf;
@@ -269,7 +269,7 @@ extern "C" int ro3_transcode_texture(
         int levels = std::min(mip_count, (int)ti.m_levels);
         if (levels < 1) levels = 1;
 
-        crnd::crn_unpack_context ctx = crnd::crnd_unpack_begin(src, src_len);
+        crnd_unpack_context ctx = crnd::crnd_unpack_begin(src, src_len);
         if (!ctx) return -3;
 
         std::vector<uint8_t> dxt_buf;
