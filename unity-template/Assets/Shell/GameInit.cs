@@ -179,8 +179,16 @@ namespace Ro3Ios.Shell
 
                 var settings = ScriptableObject.CreateInstance(settingsType);
                 UnityEngine.Object.DontDestroyOnLoad(settings);
+                foreach (var fname in new[]
+                {
+                    "isOpenHierarchyDraw", "isEventContain", "isUIAnimContain", "isFxObjectContain",
+                    "isAudioContain", "isUnityAnimContain", "isSpineContain", "isWwiseContain", "isIUIAnimContain"
+                })
+                {
+                    settingsType.GetField(fname, BindingFlags.Public | BindingFlags.Instance)?.SetValue(settings, true);
+                }
                 instField?.SetValue(null, settings);
-                Debug.Log("[Ro3Ios.GameInit] Initialized fallback UIAnimationSettings");
+                Debug.Log("[Ro3Ios.GameInit] Initialized fallback UIAnimationSettings (all animation & event flags enabled)");
             }
             catch (Exception ex)
             {
