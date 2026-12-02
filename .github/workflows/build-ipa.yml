@@ -181,8 +181,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist version in project =="
-          plutil -replace CFBundleVersion -string "53" Unity-iPhone/Info.plist || true
-          plutil -replace CFBundleShortVersionString -string "1.0.53" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleVersion -string "54" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleShortVersionString -string "1.0.54" Unity-iPhone/Info.plist || true
 
           echo "== Compiling Unity-iPhone with xcodebuild..."
           xcodebuild -project Unity-iPhone.xcodeproj \
@@ -210,8 +210,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist build version to invalidate SpringBoard icon cache..."
-          plutil -replace CFBundleVersion -string "53" "$APP_DIR/Info.plist" || true
-          plutil -replace CFBundleShortVersionString -string "1.0.53" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleVersion -string "54" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleShortVersionString -string "1.0.54" "$APP_DIR/Info.plist" || true
 
           zip -r9 Lro3-iOS.ipa Payload/
           ls -lh Lro3-iOS.ipa

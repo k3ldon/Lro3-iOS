@@ -35,6 +35,8 @@ var copyToAtlas = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Sing
 var clearAtlas = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "ClearAtlas");
 var luaOverride = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Single(m => m.Name == "OverridePath");
 var luaOverrideBytes = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Single(m => m.Name == "OverrideBytes");
+var authStart2 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`2"));
+var authStart3 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`3"));
 
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(managed);
@@ -211,6 +213,22 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 il.InsertBefore(first, il.Create(OpCodes.Brfalse, original));
                 il.InsertBefore(first, il.Create(OpCodes.Ret));
                 il.InsertBefore(first, original);
+                platformChecks++;
+            }
+
+            if (type.FullName == "HttpNetworkManager" && (method.Name == "Obf_Hcd" || method.Name == "Obf_icd") && method.HasBody)
+            {
+                var target = method.Name == "Obf_Hcd" ? authStart2 : authStart3;
+                method.Body.ExceptionHandlers.Clear();
+                method.Body.Variables.Clear();
+                method.Body.Instructions.Clear();
+                var il = method.Body.GetILProcessor();
+                il.Append(il.Create(OpCodes.Ldarg_0));
+                il.Append(il.Create(OpCodes.Ldarg_1));
+                il.Append(il.Create(OpCodes.Ldarg_2));
+                il.Append(il.Create(OpCodes.Ldarg_3));
+                il.Append(il.Create(OpCodes.Call, asm.MainModule.ImportReference(target)));
+                il.Append(il.Create(OpCodes.Ret));
                 platformChecks++;
             }
 
