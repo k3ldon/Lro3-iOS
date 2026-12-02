@@ -185,9 +185,9 @@ namespace Ro3Ios.Editor
             var shaderNameRe = new Regex(@"^\s*Shader\s+""([^""]+)""", RegexOptions.Multiline);
             int urpCount = 0;
 
-            foreach (string sub in new[] { "Utils", "PostProcessing" })
+            foreach (string sub in new[] { "Utils", "PostProcessing", "Particles", "" })
             {
-                string subSrc = Path.Combine(urpSrc, sub);
+                string subSrc = string.IsNullOrEmpty(sub) ? urpSrc : Path.Combine(urpSrc, sub);
                 if (!Directory.Exists(subSrc)) continue;
 
                 foreach (string h in Directory.GetFiles(subSrc, "*.hlsl"))
@@ -195,16 +195,21 @@ namespace Ro3Ios.Editor
                     string name = Path.GetFileName(h);
                     string text = includeRe.Replace(File.ReadAllText(h), "Assets/Ro3Shaders/Lib/$1/");
                     string d1 = Path.Combine(urpDst, sub, name);
-                    string d2 = Path.Combine(urpDst, "Aliases", name);
                     Directory.CreateDirectory(Path.GetDirectoryName(d1));
-                    Directory.CreateDirectory(Path.GetDirectoryName(d2));
                     File.WriteAllText(d1, text);
-                    File.WriteAllText(d2, text);
+                    if (sub == "Utils" || sub == "PostProcessing")
+                    {
+                        string d2 = Path.Combine(urpDst, "Aliases", name);
+                        Directory.CreateDirectory(Path.GetDirectoryName(d2));
+                        File.WriteAllText(d2, text);
+                    }
                 }
 
                 foreach (string s in Directory.GetFiles(subSrc, "*.shader"))
                 {
-                    if (Path.GetFileName(s) == "StencilDeferred.shader") continue;
+                    string fname = Path.GetFileName(s);
+                    if (fname == "StencilDeferred.shader") continue;
+                    if (string.IsNullOrEmpty(sub) && fname != "Unlit.shader" && fname != "SimpleLit.shader") continue;
                     string rawText = File.ReadAllText(s);
                     var m = shaderNameRe.Match(rawText);
                     if (!m.Success) continue;
@@ -214,14 +219,14 @@ namespace Ro3Ios.Editor
                     string rewritten = includeRe.Replace(rawText, "Assets/Ro3Shaders/Lib/$1/");
                     if (sub != "PostProcessing")
                     {
-                        string dst = Path.Combine(urpDst, sub, Path.GetFileName(s));
+                        string dst = Path.Combine(urpDst, sub, fname);
                         Directory.CreateDirectory(Path.GetDirectoryName(dst));
                         File.WriteAllText(dst, rewritten);
                         urpCount++;
                     }
                     if (aliases.TryGetValue(pkgName, out string gameName))
                     {
-                        string aliasPath = Path.Combine(urpDst, "Aliases", Path.GetFileName(s));
+                        string aliasPath = Path.Combine(urpDst, "Aliases", fname);
                         Directory.CreateDirectory(Path.GetDirectoryName(aliasPath));
                         File.WriteAllText(aliasPath, rewritten.Replace($"Shader \"{pkgName}\"", $"Shader \"{gameName}\""));
                         urpCount++;

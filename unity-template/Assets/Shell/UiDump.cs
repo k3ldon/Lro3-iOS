@@ -22,8 +22,25 @@ namespace Ro3Ios.Shell
         private int _done;
         private bool _firstGraphicsDumped;
         private float _nextTrigger;
+        private float _sceneDumpAt = -1f;
+        private string _lastScene = "";
 
-        private void Start() => _start = Time.realtimeSinceStartup;
+        private void Start()
+        {
+            _start = Time.realtimeSinceStartup;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private void OnDestroy()
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        }
+
+        private void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            _lastScene = scene.name;
+            _sceneDumpAt = Time.realtimeSinceStartup + 5f;
+        }
 
         private void Update()
         {
@@ -37,6 +54,13 @@ namespace Ro3Ios.Shell
                     _firstGraphicsDumped = true;
                     DumpGraphics();
                 }
+            }
+            if (_sceneDumpAt > 0 && Time.realtimeSinceStartup >= _sceneDumpAt)
+            {
+                _sceneDumpAt = -1f;
+                Debug.Log($"[Ro3Ios] post-sceneLoaded UiDump ({_lastScene}):");
+                Dump();
+                DumpMainHudRects();
             }
             if (Time.realtimeSinceStartup < _nextTrigger) return;
             _nextTrigger = Time.realtimeSinceStartup + 2;
@@ -285,6 +309,23 @@ namespace Ro3Ios.Shell
             {
                 Debug.LogWarning("[Ro3Ios] DumpCharactersAndBrg err: " + ex.Message);
             }
+        }
+
+        private static void DumpMainHudRects()
+        {
+            var safe = GameObject.Find("GameMain/NodeRoot/UINode/UI_Sys_MainPanel(Clone)/Root/Group_MobileRoot_RTransform/UI_Sys_MainWidget(Clone)/Root/Group_SafeScreen");
+            if (safe == null) return;
+            var tl = safe.transform.Find("Transf_L");
+            if (tl == null) return;
+            var sb = new StringBuilder("[Ro3Ios] MainHUD Transf_L children:\n");
+            foreach (Transform c in tl)
+            {
+                var rt = c as RectTransform;
+                var corners = new Vector3[4];
+                rt?.GetWorldCorners(corners);
+                sb.AppendLine($"  {c.name} active={c.gameObject.activeInHierarchy} pos={rt?.anchoredPosition} size={rt?.rect.size} y=({corners[0].y:0.#}..{corners[1].y:0.#}) x=({corners[0].x:0.#}..{corners[2].x:0.#})");
+            }
+            Debug.Log(sb.ToString());
         }
 
         private static string Trim(string s) => s == null ? "null" : s.Length > 40 ? s.Substring(0, 40) + "..." : s.Replace("\n", " ");

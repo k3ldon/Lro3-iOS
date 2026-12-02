@@ -72,6 +72,15 @@ namespace Ro3Ios.Shell
                     if (!_ours.ContainsKey(alias)) _ours[alias] = battleBase;
                 }
             }
+            if (_ours.TryGetValue("Spine/Blend Modes/Skeleton PMA Additive", out var spineAdd))
+            {
+                foreach (var alias in new[] { "Spine/SkeletonGraphic Additive", "Spine/SkeletonGraphic Screen" })
+                    if (!_ours.ContainsKey(alias)) _ours[alias] = spineAdd;
+            }
+            if (_ours.TryGetValue("Spine/SkeletonGraphic", out var spineUi))
+            {
+                if (!_ours.ContainsKey("Spine/Skeleton")) _ours["Spine/Skeleton"] = spineUi;
+            }
             var d3dList = Resources.Load<TextAsset>("Ro3D3DShaders");
             if (d3dList != null)
             {
