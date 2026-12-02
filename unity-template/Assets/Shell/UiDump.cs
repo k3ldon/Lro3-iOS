@@ -155,7 +155,7 @@ namespace Ro3Ios.Shell
             var stand = Resources.FindObjectsOfTypeAll<Material>().Where(m => m && m.shader && m.shader.name == "Hidden/Ro3Ios/Fallback3D").ToArray();
             Debug.Log($"[Ro3Ios] 3D dump: {stand.Length} stand-in materials");
             var byOrig = stand
-                .GroupBy(m => OriginalShader.TryGetValue(m.GetInstanceID(), out var os) ? os : OriginalShaderByName.TryGetValue(m.name.Replace(" (Instance)", ""), out os) ? os : "?")
+                .GroupBy(m => ShaderFixer.OriginalShader.TryGetValue(m.GetInstanceID(), out var os) ? os : ShaderFixer.OriginalShaderByName.TryGetValue(m.name.Replace(" (Instance)", ""), out os) ? os : "?")
                 .OrderByDescending(g => g.Count())
                 .Take(25)
                 .Select(g => $"  {g.Count(),4} x {g.Key} (e.g. {g.First().name})");
@@ -214,7 +214,7 @@ namespace Ro3Ios.Shell
                 foreach (var smr in smrs.Take(25))
                 {
                     var m = smr.sharedMaterial;
-                    string orig = m && OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-";
+                    string orig = m && ShaderFixer.OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-";
                     string sh = m && m.shader ? m.shader.name : "none";
                     string kw = m ? string.Join(",", m.shaderKeywords) : "";
                     Debug.Log($"[Ro3Ios] SMR '{FullPath(smr.transform)}' on={smr.enabled && smr.gameObject.activeInHierarchy} mat='{(m ? m.name : "none")}' sh={sh} orig={orig} kw=[{kw}]");
@@ -233,7 +233,7 @@ namespace Ro3Ios.Shell
                     foreach (var mr in dotsMeshes)
                     {
                         var m = mr.sharedMaterial;
-                        string orig = m && OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-";
+                        string orig = m && ShaderFixer.OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-";
                         string sh = m && m.shader ? m.shader.name : "none";
                         string kw = m ? string.Join(",", m.shaderKeywords) : "";
                         float cut = m && m.HasProperty("_Cutoff") ? m.GetFloat("_Cutoff") : -1f;
@@ -253,7 +253,7 @@ namespace Ro3Ios.Shell
                         var dict = mm != null ? dictField?.GetValue(mm) as System.Collections.IDictionary : null;
                         if (dict == null) continue;
                         var groups = dict.Values.Cast<Material>().Where(m => m != null)
-                            .GroupBy(m => $"{(m.shader ? m.shader.name : "null")} <- {(OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-")}")
+                            .GroupBy(m => $"{(m.shader ? m.shader.name : "null")} <- {(ShaderFixer.OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-")}")
                             .OrderByDescending(g => g.Count()).Take(30)
                             .Select(g => $"  {g.Count(),4} x {g.Key} (ex: {g.First().name})");
                         Debug.Log($"[Ro3Ios] BRG MaterialManager ({dict.Count} mats):\n" + string.Join("\n", groups));
@@ -268,7 +268,7 @@ namespace Ro3Ios.Shell
                     foreach (var gr in Resources.FindObjectsOfTypeAll(grType))
                     {
                         if (!(mf?.GetValue(gr) is Material[] mats)) continue;
-                        var summary = mats.Where(m => m != null).Select(m => $"{m.name}:{(m.shader ? m.shader.name : "null")}<-{(OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-")}");
+                        var summary = mats.Where(m => m != null).Select(m => $"{m.name}:{(m.shader ? m.shader.name : "null")}<-{(ShaderFixer.OriginalShader.TryGetValue(m.GetInstanceID(), out var o) ? o : "-")}");
                         Debug.Log($"[Ro3Ios] GrassRenderer mats ({mats.Length}): {string.Join(", ", summary.Take(15))}");
                     }
                 }
