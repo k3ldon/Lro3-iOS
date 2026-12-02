@@ -46,10 +46,10 @@ public static class Bundles
     private static string CacheDir()
     {
         if (_cacheDir != null) return _cacheDir;
-        string dir = Path.Combine(Application.temporaryCachePath, "bundle-cache-v4");
+        string dir = Path.Combine(Application.temporaryCachePath, "bundle-cache-v5");
         Directory.CreateDirectory(dir);
 
-        foreach (var legacy in new[] { "bundle-cache", "bundle-cache-v2", "bundle-cache-v3" })
+        foreach (var legacy in new[] { "bundle-cache", "bundle-cache-v2", "bundle-cache-v3", "bundle-cache-v4" })
         {
             try
             {
@@ -65,6 +65,17 @@ public static class Bundles
 
         _cacheDir = dir;
         return _cacheDir;
+    }
+
+    private static string NormalizeCachePath(string path)
+    {
+        string norm = path.Replace('\\', '/');
+        foreach (var marker in new[] { "/Documents/", "/Library/", "/tmp/", ".app/" })
+        {
+            int idx = norm.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (idx >= 0) return norm.Substring(idx);
+        }
+        return norm;
     }
 
     private static ulong Fnv1a64(string text)
@@ -95,14 +106,15 @@ public static class Bundles
     {
         if (string.IsNullOrEmpty(path)) return null;
 
-        string key = $"{path}:{offset}";
+        string normPath = NormalizeCachePath(path);
+        string key = $"{normPath}:{offset}";
         lock (Untouched)
         {
             if (Untouched.Contains(key)) return null;
         }
 
         string stem = Path.GetFileNameWithoutExtension(path);
-        string hashName = $"{stem}_{Fnv1a64(path):x8}_{offset:x}.bundle";
+        string hashName = $"{stem}_{Fnv1a64(normPath):x8}_{offset:x}.bundle";
         string targetPath = Path.Combine(CacheDir(), hashName);
         if (File.Exists(targetPath)) return targetPath;
 

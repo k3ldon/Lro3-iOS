@@ -220,6 +220,31 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 platformChecks++;
             }
 
+            if (type.FullName == "HappyEngine.TerrainColliderBake.ColliderBaker" && method.Name == "SetBakeMode" && method.HasBody)
+            {
+                var il = method.Body.GetILProcessor();
+                var first = method.Body.Instructions[0];
+                il.InsertBefore(first, il.Create(OpCodes.Ldc_I4_0));
+                il.InsertBefore(first, il.Create(OpCodes.Starg_S, method.Parameters[0]));
+                platformChecks++;
+            }
+
+            if (type.FullName == "HappyEngine.TerrainColliderBake.ColliderBaker" && method.Name == "CreateBakeStrategy" && method.HasBody)
+            {
+                var insns = method.Body.Instructions;
+                for (int i = 0; i + 2 < insns.Count; i++)
+                {
+                    if (insns[i].OpCode == OpCodes.Ldfld && insns[i].Operand is FieldReference fr && fr.Name == "_bakeMode" &&
+                        insns[i + 1].OpCode == OpCodes.Ldc_I4_1 &&
+                        insns[i + 2].OpCode == OpCodes.Bne_Un_S)
+                    {
+                        insns[i + 1].OpCode = OpCodes.Ldc_I4_M1;
+                        platformChecks++;
+                        break;
+                    }
+                }
+            }
+
             if (type.FullName == "HappyEngine.GPUDrivenTerrain.GPUDrivenTerrainSetterController" && method.Name == "SetAtlas" && method.HasBody)
             {
                 var atlasMipmapsField = type.Fields.Single(f => f.Name == "atlasMipmaps");
