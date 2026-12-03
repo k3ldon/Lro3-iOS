@@ -2,6 +2,7 @@
 #define RO3_MODEL_OBJECT_SKIN_INCLUDED
 
 #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+#include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Lighting.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     float4 _MainTex_ST;

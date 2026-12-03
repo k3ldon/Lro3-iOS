@@ -22,7 +22,7 @@ Shader "Base/ModelObjectAlphaSkin4"
             ZWrite On
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex SkinVert
             #pragma fragment SkinFrag
             #pragma multi_compile_instancing

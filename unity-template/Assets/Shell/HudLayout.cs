@@ -252,6 +252,7 @@ return 'wait'";
         }
 
         private static bool _loggedTeamUp;
+        private static readonly Type UiScrollRect = Type.GetType("UnityEngine.UI.ScrollRect, UnityEngine.UI");
 
         private static void PlaceTeamUpTasks()
         {
@@ -263,7 +264,28 @@ return 'wait'";
             {
                 if (!rt.gameObject.activeInHierarchy) continue;
                 if (manual == null && rt.name == "Manual_RTransform") manual = rt;
-                else if (scroll == null && (rt.name == "LoopList" || rt.name == "ScrollView" || rt.name.Contains("Task_Scroll") || rt.name.Contains("TaskList"))) scroll = rt;
+            }
+            if (UiScrollRect != null)
+            {
+                foreach (var c in teamUp.GetComponentsInChildren(UiScrollRect, true))
+                {
+                    if (c is Component comp && comp.gameObject.activeInHierarchy && (manual == null || !comp.transform.IsChildOf(manual)))
+                    {
+                        scroll = comp.transform as RectTransform;
+                        break;
+                    }
+                }
+            }
+            if (scroll == null)
+            {
+                foreach (var rt in teamUp.GetComponentsInChildren<RectTransform>(true))
+                {
+                    if (rt.gameObject.activeInHierarchy && rt.name == "Content_RTransform" && rt.parent is RectTransform prt)
+                    {
+                        scroll = prt;
+                        break;
+                    }
+                }
             }
             if (manual == null || scroll == null) return;
             if (manual.parent == scroll || scroll.IsChildOf(manual)) return;
