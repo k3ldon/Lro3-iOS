@@ -46,10 +46,10 @@ public static class Bundles
     private static string CacheDir()
     {
         if (_cacheDir != null) return _cacheDir;
-        string dir = Path.Combine(Application.temporaryCachePath, "bundle-cache-v6");
+        string dir = Path.Combine(Application.temporaryCachePath, "bundle-cache-v7");
         Directory.CreateDirectory(dir);
 
-        foreach (var legacy in new[] { "bundle-cache", "bundle-cache-v2", "bundle-cache-v3", "bundle-cache-v4", "bundle-cache-v5" })
+        foreach (var legacy in new[] { "bundle-cache", "bundle-cache-v2", "bundle-cache-v3", "bundle-cache-v4", "bundle-cache-v5", "bundle-cache-v6" })
         {
             try
             {
@@ -500,8 +500,10 @@ public static class Bundles
             uint byteSz = BitConverter.ToUInt32(meta, p); p += 4;
             int typeIdx = BitConverter.ToInt32(meta, p); p += 4;
 
-            if ((uint)typeIdx >= (uint)typeCount || classIds[typeIdx] != 28) continue;
-            if (byteSz < 100 || byteSz > 4096) continue; // streamed Texture2D is ~224-300B
+            if ((uint)typeIdx >= (uint)typeCount) continue;
+            int clsId = classIds[typeIdx];
+            if (clsId != 28 && clsId != 89) continue; // Texture2D (28) and Cubemap (89)
+            if (byteSz < 100 || byteSz > 4096) continue; // streamed Texture2D/Cubemap is ~224-300B
 
             long objFilePos = sfOffset + dataOff + byteOff;
             if (objFilePos + byteSz > sfOffset + sfSize) continue;
@@ -520,9 +522,10 @@ public static class Bundles
 
             int w = BitConverter.ToInt32(objBuf, q);
             int h = BitConverter.ToInt32(objBuf, q + 4);
+            uint compSz = BitConverter.ToUInt32(objBuf, q + 8);
             int fmt = BitConverter.ToInt32(objBuf, q + 16);
             int mipCnt = BitConverter.ToInt32(objBuf, q + 20);
-            if (fmt != 10 && fmt != 12 && fmt != 25 && fmt != 28 && fmt != 29) continue;
+            if (fmt != 10 && fmt != 12 && fmt != 24 && fmt != 25 && fmt != 28 && fmt != 29) continue;
 
             int t = q + 24;
             t = (t + 3 + 3) & ~3; // isReadable(1), isPreProcessed(1), ignoreMipmapLimit(1), align4
@@ -530,6 +533,8 @@ public static class Bundles
             int mlen = BitConverter.ToInt32(objBuf, t); t += 4;
             if (mlen < 0 || mlen > 512) continue;
             t = (t + mlen + 3) & ~3;
+            if (t + 16 > (int)byteSz) continue;
+            int imgCountField = BitConverter.ToInt32(objBuf, t + 8);
             t += 4 + 4 + 4 + 4 + 24 + 4 + 4; // streamingMipmaps..colorSpace
             if (t + 4 > (int)byteSz) continue;
             int pblobLen = BitConverter.ToInt32(objBuf, t); t += 4;
@@ -548,32 +553,59 @@ public static class Bundles
             if (sSz == 0 || sPathLen <= 0 || sdOff + 16 + sPathLen > (int)byteSz) continue;
             if ((long)sOff + sSz > origResSSize) continue;
 
+            int faces = 1;
+            if (clsId == 89)
+            {
+                faces = (imgCountField > 0 && imgCountField <= 6) ? imgCountField :
+                        (compSz > 0 && sSz % compSz == 0 ? (int)(sSz / compSz) : 6);
+                if (faces <= 0 || sSz % (uint)faces != 0) continue;
+            }
+            uint faceSrcLen = sSz / (uint)faces;
+
             uint outCap = ro3_calc_out_size(fmt, w, h, mipCnt, out _);
             if (outCap == 0) continue;
 
-            if (srcBuf == null || srcBuf.Length < (int)sSz) srcBuf = new byte[sSz];
-            outFs.Position = resSBase + (long)sOff;
-            if (ReadExact(outFs, srcBuf, 0, (int)sSz) != (int)sSz) continue;
-
+            if (srcBuf == null || srcBuf.Length < (int)faceSrcLen) srcBuf = new byte[faceSrcLen];
             if (dstBuf == null || dstBuf.Length < (int)outCap) dstBuf = new byte[outCap];
-            int decodedLen = ro3_transcode_texture(fmt, srcBuf, sSz, w, h, mipCnt, dstBuf, outCap, out int outUnityFmt, out int outMips);
-            if (decodedLen <= 0) continue;
 
             long newResOff = origResSSize + resSAppended;
-            outFs.Position = resSBase + newResOff;
-            outFs.Write(dstBuf, 0, decodedLen);
-            resSAppended += decodedLen;
+            int outUnityFmt = 0;
+            int outMips = 0;
+            uint totalWritten = 0;
+            uint faceOutLen = 0;
+            bool ok = true;
 
-            // Patch Texture2D fields in-place (object size unchanged!)
-            WriteU32LE(objBuf, q + 8, (uint)decodedLen);      // m_CompleteImageSize
+            for (int f = 0; f < faces; f++)
+            {
+                outFs.Position = resSBase + (long)sOff + (long)f * faceSrcLen;
+                if (ReadExact(outFs, srcBuf, 0, (int)faceSrcLen) != (int)faceSrcLen) { ok = false; break; }
+                int decodedLen = ro3_transcode_texture(fmt, srcBuf, faceSrcLen, w, h, mipCnt, dstBuf, outCap, out outUnityFmt, out outMips);
+                if (decodedLen <= 0) { ok = false; break; }
+                outFs.Position = resSBase + newResOff + totalWritten;
+                outFs.Write(dstBuf, 0, decodedLen);
+                faceOutLen = (uint)decodedLen;
+                totalWritten += (uint)decodedLen;
+            }
+            if (!ok || totalWritten == 0) continue;
+
+            resSAppended += totalWritten;
+
+            // Patch Texture2D/Cubemap fields in-place (object size unchanged!)
+            WriteU32LE(objBuf, q + 8, faceOutLen);          // m_CompleteImageSize (1 face)
             WriteI32LE(objBuf, q + 16, outUnityFmt);          // m_TextureFormat = ETC2_RGB(45) / ETC2_RGBA8(47) / RGBA32(4)
             WriteI32LE(objBuf, q + 20, outMips);              // m_MipCount
             WriteU64LE(objBuf, sdOff, (ulong)newResOff);      // m_StreamData.offset
-            WriteU32LE(objBuf, sdOff + 8, (uint)decodedLen);  // m_StreamData.size
+            WriteU32LE(objBuf, sdOff + 8, totalWritten);      // m_StreamData.size (all faces)
 
             outFs.Position = objFilePos;
             outFs.Write(objBuf, 0, (int)byteSz);
             converted++;
+            if (clsId == 89 && _transcodeLogs < 25)
+            {
+                _transcodeLogs++;
+                string cname = Encoding.UTF8.GetString(objBuf, 4, nameLen);
+                Debug.Log($"[Ro3Ios.Bundles] Transcoded Cubemap '{cname}' {w}x{h} fmt={fmt} faces={faces} -> unityFmt={outUnityFmt} mips={outMips}");
+            }
         }
 
         return converted;

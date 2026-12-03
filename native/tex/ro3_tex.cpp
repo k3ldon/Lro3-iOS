@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include <math.h>
 #include <vector>
 #include <algorithm>
 
@@ -17,6 +18,15 @@ static void decode_bc_level(int fmt, const uint8_t* src, int w, int h, uint8_t* 
     int bpb = (fmt == 10) ? 8 : 16;
     const uint8_t* p = src;
     uint8_t tmp[64];
+    float ftmp[48];
+
+    auto tonemap = [](float v) -> uint8_t {
+        if (v <= 0.0f) return 0;
+        v = v / (1.0f + v);
+        v = powf(v, 1.0f / 2.2f);
+        int iv = (int)(v * 255.0f + 0.5f);
+        return (uint8_t)(iv < 0 ? 0 : (iv > 255 ? 255 : iv));
+    };
 
     for (int y = 0; y < by; y++)
     {
@@ -28,6 +38,17 @@ static void decode_bc_level(int fmt, const uint8_t* src, int w, int h, uint8_t* 
                 bcdec_bc1(p, tmp, 16);
             else if (fmt == 12)
                 bcdec_bc3(p, tmp, 16);
+            else if (fmt == 24)
+            {
+                bcdec_bc6h_float(p, ftmp, 12, 0);
+                for (int k = 0; k < 16; k++)
+                {
+                    tmp[k * 4 + 0] = tonemap(ftmp[k * 3 + 0]);
+                    tmp[k * 4 + 1] = tonemap(ftmp[k * 3 + 1]);
+                    tmp[k * 4 + 2] = tonemap(ftmp[k * 3 + 2]);
+                    tmp[k * 4 + 3] = 255;
+                }
+            }
             else
                 bcdec_bc7(p, tmp, 16);
             p += bpb;
@@ -120,7 +141,7 @@ extern "C" uint32_t ro3_calc_out_size(int src_fmt, int width, int height, int mi
     bool use_etc2 = (width % 4 == 0) && (height % 4 == 0);
     int target_fmt = 4;
     if (use_etc2)
-        target_fmt = (src_fmt == 10 || src_fmt == 28) ? 45 : 47;
+        target_fmt = (src_fmt == 10 || src_fmt == 24 || src_fmt == 28) ? 45 : 47;
 
     if (out_unity_fmt) *out_unity_fmt = target_fmt;
     if (target_fmt == 4) return ro3_calc_rgba_size(width, height, mip_count);
@@ -201,7 +222,7 @@ extern "C" int ro3_decode_texture(
         return (int)dst_off;
     }
 
-    if (fmt != 10 && fmt != 12 && fmt != 25) return -5;
+    if (fmt != 10 && fmt != 12 && fmt != 24 && fmt != 25) return -5;
 
     int bpb = (fmt == 10) ? 8 : 16;
     uint32_t src_off = 0;
@@ -303,7 +324,7 @@ extern "C" int ro3_transcode_texture(
     }
     else
     {
-        if (src_fmt != 10 && src_fmt != 12 && src_fmt != 25) return -5;
+        if (src_fmt != 10 && src_fmt != 12 && src_fmt != 24 && src_fmt != 25) return -5;
         int bpb_in = (src_fmt == 10) ? 8 : 16;
         uint32_t src_off = 0;
 

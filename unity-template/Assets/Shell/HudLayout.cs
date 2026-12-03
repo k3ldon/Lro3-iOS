@@ -58,7 +58,8 @@ return 'wait'";
         private static readonly Type UiImage = Type.GetType("UnityEngine.UI.Image, UnityEngine.UI");
         private const float LabelMargin = 4f;
         private const float ItemGap = 24f;
-        private const float StatusBarGap = 24f;
+        private const float StatusBarGap = 72f;
+        private const string TeamUpNode = SafeScreen + "Transf_L/TeamUp";
         private const BindingFlags AnyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private static readonly Type TmpText = Type.GetType("TMPro.TMP_Text, Unity.TextMeshPro");
         private static readonly PropertyInfo WordWrapping = TmpText?.GetProperty("enableWordWrapping");
@@ -96,6 +97,7 @@ return 'wait'";
             {
                 FitFunctionLabels();
                 PlaceStatusBar();
+                PlaceTeamUpTasks();
                 foreach (var button in MenuButtons) AddMenuButton(button);
                 ShowAddAttribute();
             }
@@ -247,6 +249,41 @@ return 'wait'";
             var pivotOffset = new Vector3((bar.pivot.x * size.x) * bar.lossyScale.x, (bar.pivot.y - 0.5f) * size.y * bar.lossyScale.y, 0);
             var position = target + pivotOffset;
             if ((bar.position - position).sqrMagnitude > 1e-6f) bar.position = position;
+        }
+
+        private static bool _loggedTeamUp;
+
+        private static void PlaceTeamUpTasks()
+        {
+            var teamUp = GameObject.Find(TeamUpNode)?.transform;
+            if (teamUp == null) return;
+            RectTransform manual = null;
+            RectTransform scroll = null;
+            foreach (var rt in teamUp.GetComponentsInChildren<RectTransform>(true))
+            {
+                if (!rt.gameObject.activeInHierarchy) continue;
+                if (manual == null && rt.name == "Manual_RTransform") manual = rt;
+                else if (scroll == null && (rt.name == "LoopList" || rt.name == "ScrollView" || rt.name.Contains("Task_Scroll") || rt.name.Contains("TaskList"))) scroll = rt;
+            }
+            if (manual == null || scroll == null) return;
+            if (manual.parent == scroll || scroll.IsChildOf(manual)) return;
+
+            var mc = new Vector3[4];
+            var sc = new Vector3[4];
+            manual.GetWorldCorners(mc);
+            scroll.GetWorldCorners(sc);
+            float manualBottom = mc[0].y;
+            float scrollTop = sc[1].y;
+            if (scrollTop > manualBottom - 2f * manual.lossyScale.y)
+            {
+                float shift = (scrollTop - manualBottom) / Mathf.Max(scroll.lossyScale.y, 0.001f) + 8f;
+                scroll.offsetMax = new Vector2(scroll.offsetMax.x, scroll.offsetMax.y - shift);
+                if (!_loggedTeamUp)
+                {
+                    _loggedTeamUp = true;
+                    Debug.Log($"[Ro3Ios] HUD: shifted {scroll.name} down by {shift:0.#}px below Manual_RTransform");
+                }
+            }
         }
     }
 }

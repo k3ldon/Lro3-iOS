@@ -229,6 +229,7 @@ namespace Ro3Ios.Shell
 
         internal static bool IsFullScreen(string name) =>
             name != "Hidden/InternalErrorShader"
+            && !name.StartsWith("Hidden/VideoDecode")
             && ((name.StartsWith("Hidden/") && !name.Contains("UI")) || name.StartsWith("PostFX/")
                 || (name.StartsWith("Universal Render Pipeline/") && !name.Contains("/Particles/") && !name.Contains("/Autodesk Interactive/"))
                 || name.StartsWith("Jaihk662/OSP/") || name.StartsWith("ROMeta/URP/"));
@@ -237,6 +238,7 @@ namespace Ro3Ios.Shell
 
         private static Kind Classify(string name)
         {
+            if (name.StartsWith("AVProVideo/") || name.StartsWith("Hidden/VideoDecode")) return Kind.Invisible;
             if (name.Contains("Outline") || name.Contains("Shadow") || name.Contains("LightDepth") || name.Contains("/HUD/")) return Kind.Invisible;
             if (name.StartsWith("Base/") || name.StartsWith("RO/Model") || name.StartsWith("ROMeta/3DCharacter") || name.StartsWith("RoMeta/Scene")
                 || name.StartsWith("Shader Graphs/") || name.StartsWith("GPUDrivenTerrain") || name.StartsWith("GPUSkinning")
