@@ -17,6 +17,7 @@ Shader "Base/ModelGrassMesh"
         _GrassTexSize ("Grass Tex Size (w,h,grid)", Vector) = (1,1,1,1)
         _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.4
     }
+
     SubShader
     {
         Tags { "RenderType"="AlphaTest" "Queue"="AlphaTest" "RenderPipeline"="UniversalPipeline" }

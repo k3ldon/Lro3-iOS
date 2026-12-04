@@ -10,14 +10,20 @@ Shader "Base/ModelObject"
         _Color ("Color", Color) = (1,1,1,1)
         _FogColor ("Fog Color", Color) = (0.7,0.8,0.9,1)
         _FogDensity ("Fog Density", Float) = 0.0005
+        _FogDistance ("Fog Distance", Float) = 500
         _DetailScale ("Detail Scale", Float) = 0.2
+        _DetailSpeed ("Detail Speed", Float) = 0
+        _HeightFadeStart ("Height Fade Start", Float) = 0
         _HeightFadePower ("Height Fade Power", Float) = 0
         _FresnelPower ("Fresnel Power", Float) = 3
         _FresnelScale ("Fresnel Scale", Float) = 0.1
+        _DissolveValue ("Dissolve Value", Float) = 0
         _EmissionPower ("Emission Power", Float) = 0
         _Cutoff ("Alpha Cutoff", Float) = 0
         _Cull ("Cull", Float) = 2
         _IndirectLightScale ("Indirect Light Scale", Float) = 1
+        _CorrectObjectDarkFaceColor ("Correct Object Dark Face Color", Float) = 0
+        _CorrectSceneColorValue ("Correct Scene Color Value", Float) = 0
     }
     SubShader
     {
