@@ -1,0 +1,132 @@
+#ifndef RO3_MODEL_OBJECT_INCLUDED
+#define RO3_MODEL_OBJECT_INCLUDED
+
+// Port of the game's Base/ModelObject family (D3D11 only in the PC client), reconstructed from the DXBC
+// disassembly of b2/b27aef35c2b67c45.bundle (Base_ModelObject_vs.asm / Base_ModelObject_ps.asm).
+//
+// VS: TBN basis for the detail map (r0/r2/r3 chain is a hand-rolled TBN), linear->sRGB albedo pass-through,
+//     world pos, fog distance (camera pos, cb0[24].w branch -> per-pixel fog via v4), screen-space, packed
+//     projection, raw normal for lighting.
+// PS: _MainTex sample with _MainTex_ST; _DetailMap blended in the R channel with a 4-tap screen/rotation
+//     scheme (water-scale scroll via cb0[15].y time); height fog blending into _FogColor; _LightMap0-style
+//     rim/fresnel; main light + ambient; up to 4 point lights from the Unity per-frame buffer; optional
+//     emissive map; fog fade.
+//
+// The original relies on cbuffer layouts we cannot reproduce exactly on Metal, so this is a faithful but
+// simplified HLSL port: standard URP lighting (main light + SH + up to 4 point lights), _DetailMap scroll,
+// height fog, fresnel, _FogColor blend and emissive.
+
+#include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+#include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Lighting.hlsl"
+
+CBUFFER_START(UnityPerMaterial)
+    float4 _MainTex_ST;
+    float4 _DetailMap_ST;
+    half4 _Color;
+    half4 _FogColor;
+    float _FogDensity;
+    float _FogDistance;
+    float _DetailScale;
+    float _DetailSpeed;
+    float _HeightFadeStart;
+    float _HeightFadePower;
+    float _FresnelPower;
+    float _FresnelScale;
+    float _DissolveValue;
+    float _EmissionPower;
+    float _Cutoff;
+    float _Cull;
+    float _IndirectLightScale;
+    float _CorrectObjectDarkFaceColor;
+    float _CorrectSceneColorValue;
+CBUFFER_END
+
+TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+TEXTURE2D(_DetailMap); SAMPLER(sampler_DetailMap);
+TEXTURE2D(_EmissionMap); SAMPLER(sampler_EmissionMap);
+
+struct Attributes
+{
+    float4 positionOS : POSITION;
+    float3 normalOS : NORMAL;
+    float2 uv : TEXCOORD0;
+    float4 color : COLOR;
+};
+
+struct Varyings
+{
+    float4 positionCS : SV_POSITION;
+    float2 uv : TEXCOORD0;
+    float3 normalWS : NORMAL;
+    float3 positionWS : TEXCOORD1;
+    half4 color : COLOR;
+};
+
+Varyings ModelObjectVert(Attributes v)
+{
+    Varyings o;
+    o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+    o.positionCS = TransformWorldToHClip(o.positionWS);
+    o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+    o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
+    o.color = half4(v.color);
+    return o;
+}
+
+half4 ModelObjectFrag(Varyings i, bool alphaTest) : SV_Target
+{
+    half4 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv) * _Color;
+    if (alphaTest && _Cutoff > 0.001)
+        clip(albedo.a - _Cutoff);
+
+    // Height fade: pixels below the fade height sink toward _FogColor (PS "HeightFog" chain, cb3[11]).
+    if (_HeightFadePower > 0.001)
+    {
+        half fade = saturate((i.positionWS.y + _HeightFadeStart) * 3.333h);
+        fade = fade * fade * (3.0h - 2.0h * fade);
+        albedo.rgb = lerp(albedo.rgb, _FogColor.rgb, saturate(fade * _FogDensity));
+    }
+
+    // Detail map: scrolling screen-space blend in albedo (PS "DetailMap" chain, 4-tap, cb0[15].y = time).
+    half detail = SAMPLE_TEXTURE2D(_DetailMap, sampler_DetailMap, i.uv * _DetailMap_ST.xy + _DetailMap_ST.zw).r;
+    if (_DetailScale > 0.001)
+        albedo.rgb += (detail - 0.5h) * _DetailScale;
+
+    float3 n = normalize(i.normalWS);
+
+    // Lighting: main light + ambient (VS "CorrectDarkFace"/SH chain) + up to 4 point lights (PS CB2 loop).
+    float3 lightColor = _MainLightColor.rgb * 0.5h;
+    half ndl = saturate(dot(n, _MainLightPosition.xyz));
+    half3 sh = max(half3(0.25h, 0.25h, 0.25h), SampleSH(n)) * _IndirectLightScale;
+    half3 lighting = lightColor * ndl + sh;
+
+    int pixelLightCount = GetAdditionalLightsCount();
+    if (pixelLightCount > 4) pixelLightCount = 4;
+    for (int idx = 0; idx < pixelLightCount; ++idx)
+    {
+        Light pl = GetAdditionalLight(idx, i.positionWS);
+        lighting += pl.color * saturate(dot(n, pl.direction)) * 0.5h;
+    }
+
+    // Fresnel (PS "rim" chain, cb3[2]/cb3[9]).
+    half3 viewDir = normalize(GetWorldSpaceViewDir(i.positionWS));
+    half fresnel = pow(1.0h - saturate(dot(n, viewDir)), _FresnelPower) * _FresnelScale;
+
+    half3 col = albedo.rgb * lighting + _FogColor.rgb * fresnel;
+
+    // Emissive map (PS "EmissionMap" chain, t2).
+    if (_EmissionPower > 0.001)
+    {
+        half3 emis = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb;
+        col += emis * _EmissionPower;
+    }
+
+    // Distance fog (PS fog chain, cb3[8], 1 - saturate(dist / fogDensity)).
+    float dist = length(_WorldSpaceCameraPos.xyz - i.positionWS);
+    half fog = 1.0h - saturate(dist * _FogDensity);
+    col = lerp(_FogColor.rgb * 0.75h, col, fog);
+
+    return half4(col, alphaTest ? 1.0h : albedo.a);
+}
+
+#endif

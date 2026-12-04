@@ -81,6 +81,38 @@ namespace Ro3Ios.Shell
             {
                 if (!_ours.ContainsKey("Spine/Skeleton")) _ours["Spine/Skeleton"] = spineUi;
             }
+            if (_ours.TryGetValue("HappyEngine/UberFx/Indicator", out var indicator))
+            {
+                if (!_ours.ContainsKey("HappyEngine/UberFx/IndicatorAdditive")) _ours["HappyEngine/UberFx/IndicatorAdditive"] = indicator;
+            }
+            if (_ours.TryGetValue("Base/ModelObject", out var modelObject))
+            {
+                foreach (var alias in new[]
+                {
+                    "Base/ModelObjectSimple", "Base/ModelObjectNoFog", "Base/ModelObjectDissolve", "Base/ModelObjectEmission",
+                })
+                {
+                    if (!_ours.ContainsKey(alias)) _ours[alias] = modelObject;
+                }
+            }
+            if (_ours.TryGetValue("Base/ModelObjectAlpha", out var modelObjectAlpha))
+            {
+                foreach (var alias in new[]
+                {
+                    "Base/ModelObjectAlphaBlend", "Base/ModelObjectAlphaEmission", "Base/ModelObjectAlphaDissolve",
+                })
+                {
+                    if (!_ours.ContainsKey(alias)) _ours[alias] = modelObjectAlpha;
+                }
+            }
+            if (_ours.TryGetValue("UI/InGame/SkillIndicatorSimple", out var skillIndicator))
+            {
+                if (!_ours.ContainsKey("UI/InGame/SkillIndicatorCircle")) _ours["UI/InGame/SkillIndicatorCircle"] = skillIndicator;
+            }
+            if (_ours.TryGetValue("HappyEngine/UberFx/ParticleOpaque", out var particleOpaque))
+            {
+                if (!_ours.ContainsKey("HappyEngine/UberFx/ParticleTransparent")) _ours["HappyEngine/UberFx/ParticleTransparent"] = particleOpaque;
+            }
             var d3dList = Resources.Load<TextAsset>("Ro3D3DShaders");
             if (d3dList != null)
             {
