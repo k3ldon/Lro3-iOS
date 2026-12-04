@@ -41,6 +41,25 @@ CBUFFER_START(UnityPerMaterial)
     float _CorrectSceneColorValue;
 CBUFFER_END
 
+#ifdef UNITY_DOTS_INSTANCING_ENABLED
+UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
+    UNITY_DOTS_INSTANCED_PROP(float4, _Color)
+    UNITY_DOTS_INSTANCED_PROP(float4, _FogColor)
+    UNITY_DOTS_INSTANCED_PROP(float, _FogDensity)
+    UNITY_DOTS_INSTANCED_PROP(float, _DetailScale)
+    UNITY_DOTS_INSTANCED_PROP(float, _FresnelScale)
+    UNITY_DOTS_INSTANCED_PROP(float, _EmissionPower)
+    UNITY_DOTS_INSTANCED_PROP(float, _Cutoff)
+UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
+#define _Color UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Color)
+#define _FogColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _FogColor)
+#define _FogDensity UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _FogDensity)
+#define _DetailScale UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _DetailScale)
+#define _FresnelScale UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _FresnelScale)
+#define _EmissionPower UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _EmissionPower)
+#define _Cutoff UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _Cutoff)
+#endif
+
 TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
 TEXTURE2D(_DetailMap); SAMPLER(sampler_DetailMap);
 TEXTURE2D(_EmissionMap); SAMPLER(sampler_EmissionMap);
@@ -51,6 +70,7 @@ struct Attributes
     float3 normalOS : NORMAL;
     float2 uv : TEXCOORD0;
     float4 color : COLOR;
+    UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
 struct Varyings
@@ -60,11 +80,14 @@ struct Varyings
     float3 normalWS : NORMAL;
     float3 positionWS : TEXCOORD1;
     half4 color : COLOR;
+    UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
 Varyings ModelObjectVert(Attributes v)
 {
     Varyings o;
+    UNITY_SETUP_INSTANCE_ID(v);
+    UNITY_TRANSFER_INSTANCE_ID(v, o);
     o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
     o.positionCS = TransformWorldToHClip(o.positionWS);
     o.normalWS = TransformObjectToWorldNormal(v.normalOS);
@@ -75,6 +98,7 @@ Varyings ModelObjectVert(Attributes v)
 
 half4 ModelObjectFrag(Varyings i, bool alphaTest) : SV_Target
 {
+    UNITY_SETUP_INSTANCE_ID(i);
     half4 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv) * _Color;
     if (alphaTest && _Cutoff > 0.001)
         clip(albedo.a - _Cutoff);

@@ -31,7 +31,7 @@ Shader "Base/ModelGrassMesh"
             #pragma target 4.5
             #pragma vertex GrassVert
             #pragma fragment frag
-            #pragma multi_compile_instancing
+            #pragma multi_compile _ DOTS_INSTANCING_ON
             #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Lighting.hlsl"
 
@@ -42,6 +42,15 @@ Shader "Base/ModelGrassMesh"
                 float4 _GrassTexSize;
                 float _Cutoff;
             CBUFFER_END
+
+            #ifdef UNITY_DOTS_INSTANCING_ENABLED
+            UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
+                UNITY_DOTS_INSTANCED_PROP(float4, _Color)
+                UNITY_DOTS_INSTANCED_PROP(float, _Cutoff)
+            UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
+            #define _Color UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Color)
+            #define _Cutoff UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _Cutoff)
+            #endif
 
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_GrassDataTex); SAMPLER(sampler_GrassDataTex);
@@ -68,7 +77,6 @@ Shader "Base/ModelGrassMesh"
                 float2 uv : TEXCOORD0;
                 float4 color : COLOR;
                 float2 uv2 : TEXCOORD1;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings

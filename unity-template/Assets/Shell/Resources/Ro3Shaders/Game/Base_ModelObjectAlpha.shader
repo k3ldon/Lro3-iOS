@@ -34,7 +34,8 @@ Shader "Base/ModelObjectAlpha"
             AlphaToMask On
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
+            #pragma multi_compile _ DOTS_INSTANCING_ON
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS
             #pragma multi_compile_fog
             #pragma vertex ModelObjectVert
