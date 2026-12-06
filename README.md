@@ -2,9 +2,11 @@
 
 Port del cliente PC de **Ragnarok Online 3 (Lagnarök 3)** a **Apple iOS / iPadOS** compilado con **Unity 2022.3.62f3 IL2CPP (ARM64)** + **Apple Metal** y empaquetado como `.ipa` instalable vía **Sideloadly / AltStore / SideStore / TrollStore**.
 
-> **Estado actual (`v1.0.59` — Primer build jugable en el mundo):**
+> **Estado actual (`v1.0.67` — 34+ shaders del juego portados a Metal, Prontera visible con materiales reales):**
 > - Login completo en `lagnarok.online` con soporte nativo de **2FA (Google Authenticator)** y persistencia de sesión.
 > - Selección de región, selección/creación de personaje, carga completa de mapas (`sc_anthell02_001`, `sc_prontera_001`) y movimiento en el mundo a ~60 FPS dentro del límite de memoria iOS (`~241–306 MB` Unity heap; límite Jetsam `3376 MB`).
+> - **Batches 1–2 de shaders DXBC portados** (34 shaders + 22 alias): `Base/ModelObject(+Alpha)`, `Base/ModelObjectAlphaSkin4`, `Base/SkyBox`, `Base/ModelCrystal`, `Base/ROMeta_PlanarReflection`, `Base/ModelGrassMesh` (GPU-driven), `ROMeta/3DCharacter/*`, `Spine/*`, `HappyEngine/UberFx/*`, indicadores de skill/UI — Prontera dibuja la mayoría del mobiliario urbano con sus texturas reales en lugar de stand-ins grises.
+> - Integración **BRG/Entities Graphics + SRP Batcher** verificada (`DOTS_INSTANCING_ON`, props instanced, `UnityPerMaterial` completo en `Properties`) — sin esto los materiales eran rechazados y los objetos invisibles.
 > - No incluye archivos propietarios del juego en el repositorio (el paquete de datos `ro3_Data` se transfiere al dispositivo desde el cliente de PC).
 
 ---
@@ -24,7 +26,7 @@ Todas las llamadas P/Invoke de Windows se reescriben hacia `"__Internal"` para e
 Los ensamblados parcheados viven en `unity-template/Assets/Plugins/Game/` y todos los parches están espejados en `tools/IosPatch.cs`:
 - **Redirección de P/Invoke y SQLite**: DLLs de Windows → `"__Internal"`; `sqlite3` → `"__Internal"`; no-op de `SocketExt.SetKeepAlive`.
 - **Integridad y Rutas iOS**: Desactiva verificaciones exclusivas de Windows (`ClientContentTrustVerifier.VerifyDetached`, `RejectReparsePoints`, `LauncherProofGuard`) y redirige `Diagnostics.Dir` a `Application.persistentDataPath/ro3emu`.
-- **Bundles y VFS (`hooks/Bundles.cs`)**: Hook en `AssetBundle.LoadFromFile*` que desempaqueta contenedores `RO3V`, aplica alineación de 16 bytes en `UnityFS v7+`, cambia `m_TargetPlatform` de `19` (`StandaloneWindows64`) a `9` (`iOS`), y transcodifica las texturas `Texture2D` de `.resS` a `ETC2`/`RGBA32` en streaming dentro de `Library/Caches/bundle-cache-v6` (normalizado por ruta relativa para no duplicar caché entre reinstalaciones).
+- **Bundles y VFS (`hooks/Bundles.cs`)**: Hook en `AssetBundle.LoadFromFile*` que desempaqueta contenedores `RO3V`, aplica alineación de 16 bytes en `UnityFS v7+`, cambia `m_TargetPlatform` de `19` (`StandaloneWindows64`) a `9` (`iOS`), y transcodifica las texturas `Texture2D` y `Cubemap` de `.resS` a `ETC2`/`RGBA32` en streaming dentro de `Library/Caches/bundle-cache-v7` (normalizado por ruta relativa para no duplicar caché entre reinstalaciones).
 - **Audio Wwise (`Audio.Runtime.dll`)**: `AD_WwiseManager.ClearWaitLoadEvents` marca `loadedInitBank = true` y ejecuta `ExecuteWaitInitCallbacks()` tras el timeout de `Init.bnk`, evitando el bloqueo del arranque cuando Wwise está stubbeado.
 - **Autenticación + 2FA (`hooks/Auth.cs` + `Happyengine.Network.dll` + `Phonest.Common.dll`)**:
   - Intercepta `HttpNetworkManager.Obf_Hcd` / `Obf_icd` para autenticar vía `POST /api/auth/login` → modal nativo de 6 dígitos (`POST /api/auth/login/2fa`) → `POST /api/auth/launchcode` → `/sdk/login`, guardando el token en `PlayerPrefs` y mostrando avisos reales de mantenimiento (`503`).
@@ -41,8 +43,9 @@ Los ensamblados parcheados viven en `unity-template/Assets/Plugins/Game/` y todo
 ### 3. Shell y Shaders Metal (`unity-template/Assets/Shell/` y `Assets/Editor/BuildIos.cs`)
 - **`BuildIos.cs`**: Configura orientación Landscape, `activeInputHandler = 2` (Legacy + InputSystem para que el `Touchscreen` llegue a `InputSystemUIInputModule`), `m_BrgStripping = 2` (Keep All), e importa en CI los shaders built-in de Unity `2022.3.62f3`, TextMeshPro `3.0.9` y `LiberationSans.ttf`.
 - **`GameInit.cs`**: Inicializa `TMP_Settings`, fuente de respaldo y `UIAnimationSettings._instance` con los 9 flags de eventos/animaciones habilitados (necesario para que `UI_Sys_LoginPanel_End` transicione al selector de personaje).
-- **`ShaderFixer.cs` + `hooks/Materials.cs`**: Reemplaza shaders D3D11/PC por puertos Metal en `Ro3Shaders/Game/` (`ROMeta/3DCharacter/BattleBase`, `ShowBase`, `Base/GPUDrivenTerrainAtlas`, `Base/RoThreeWater`, `HappyEngine/UberFx/Particle`, `UberUI/Main`, `UIDefaultEx`, `DualKawaseBlur`, etc.) o fallbacks seguros (`Hidden/Ro3Ios/Fallback`, `Fallback3D`, `Invisible`), desactiva features incompatibles con Metal (manteniendo `GPUDrivenTerrainRenderFeature` activo para `CPUInstance`), y llama `Resources.UnloadUnusedAssets()` al cambiar de escena.
-- **`HudLayout.cs` / `TipClose.cs` / `UiDump.cs` / `ShellProbe.cs`**: SafeArea, botones *Skills* y *Atributos* junto a la Mochila, cierre táctil de tooltips y diagnóstico en `Documents/game_live.log`.
+- **`ShaderFixer.cs` + `hooks/Materials.cs`**: Reemplaza shaders D3D11/PC por puertos Metal en `Ro3Shaders/Game/`. Portados desde el desensamblado DXBC del bundle `b2/b27aef35c2b67c45.bundle` (443 shaders): `Base/ModelObject(+Alpha)` (include `ModelObject.hlsl`: detail/height fog/fresnel/emissive/URP lighting), `Base/ModelObjectAlphaSkin4` + `ModelObjectSkin.hlsl` (GPUSkinning por textura de matrices), `Base/ModelGrassMesh` (instancing GPU con data texture por hoja), `ROMeta/3DCharacter/BattleBase(+AlphaBlend)`, `Base/SkyBox`, `Base/ModelCrystal`, `Base/ROMeta_PlanarReflection`, `Spine/SkeletonGraphic*`, `HappyEngine/UberFx/Indicator(+Rectangle, ParticleOpaque)`, `UI/VTDrawTexture`, `UI/InGame/SkillIndicatorSimple`, `UI/UIChickenMiniMapPoisonMask`, más fallbacks seguros (`Hidden/Ro3Ios/Fallback`, `Fallback3D`, `Invisible`). Los shaders de escena llevan `DOTS_INSTANCING_ON` + `UNITY_DOTS_INSTANCING` con props de material instanced y `UnityPerMaterial` completo en `Properties` (requisito BRG/Entities Graphics + SRP Batcher). Desactiva features incompatibles con Metal (manteniendo `GPUDrivenTerrainRenderFeature` activo para `CPUInstance`) y llama `Resources.UnloadUnusedAssets()` al cambiar de escena.
+- **`HudLayout.cs` / `TipClose.cs` / `UiDump.cs` / `ShellProbe.cs`**: SafeArea, botones *Skills* y *Atributos* junto a la Mochila (con detección por `ScrollRect`), cierre táctil de tooltips y diagnóstico en `Documents/game_live.log`.
+- **Transcodificación de Cubemaps (`v1.0.63`)**: además de `Texture2D`, `hooks/Bundles.cs` transcodifica `Cubemap` (ClassID 89) y `BC6H` (fmt 24) a ETC2 en `bundle-cache-v7`, corrigiendo los suelos/agua magenta (`PurpleNebula2048`).
 
 ---
 
@@ -88,8 +91,10 @@ Lro3-iOS/
 
 ---
 
-## Limitaciones Conocidas (`v1.0.59`)
+## Limitaciones Conocidas (`v1.0.67`)
 
-- **Gráficos en el mundo**: Algunos shaders de props/vegetación o efectos aún caen en fallback magenta/violeta (`IMG_8202`/`IMG_8203`), y el cuerpo del jugador local (`DOTSAnimation` / `Base/ModelObjectAlphaSkin4`) puede aparecer invisible mientras se ven cabello, arma y mascotas.
+- **Shaders pendientes (batch 3)**: `Base/ModelUnlit`, `Base/CloudSea`, `Base/CubeReflection`, `Base/URPTerrain`, `RO/Model/ExtraRender2DShader`, `Shader Graphs/PhysicalMaterial3DsMax`/`ArnoldStandardSurface` y algunos de Spine/PostFX aún caen en stand-ins (grises o invisibles). Los outlines y sombras de personajes (`UV2Outline`, `ModelShadowShader`, `OutlineShader`) se ocultan intencionadamente.
+- **`Base/ModelGrassMesh`**: el packing de bits del VS del PC se replicó de forma aproximada (halfs vía `f16tof32`, indexación lineal de texels) — la hierba GPU puede tener posiciones/escala ligeramente distintas al cliente PC.
 - **Audio y Video**: Wwise (`AkUnitySoundEngine`) y `AVProVideo` están stubbeados, por lo que no hay sonido ni cinemáticas de video.
 - **Límite de memoria con certificado gratuito**: Sin el entitlement `increased-memory-limit` (Sideloadly con Apple ID gratuito), iOS impone un tope Jetsam de ~3.3 GB; la transcodificación a ETC2 mantiene el uso actual alrededor de ~241–306 MB en Unity.
+- **Distribución**: no apto para App Store pública (Guidelines 5.2/2.5.2); vía Ad-Hoc/SideStore únicamente.
