@@ -41,6 +41,8 @@ var luaOverrideBytes = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Sing
 var authStart2 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`2"));
 var authStart3 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`3"));
 var getGatePem = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "GetGatePublicKeyPem");
+var videoBridgeType = hooks.MainModule.GetType("Ro3Ios.Hooks.VideoBridge");
+var videoBridgeMethods = videoBridgeType.Methods.Where(m => m.IsPublic && m.IsStatic).ToDictionary(m => m.Name);
 
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(managed);
@@ -538,6 +540,139 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                         }
                         platformChecks++;
                     }
+                }
+            }
+
+            if (type.FullName == "AVProVideoPlayerAdapter" && method.HasBody && method.Parameters.Count == 0)
+            {
+                if (method.Name == "Obf_k")
+                {
+                    // Bypass Windows COM MMDeviceEnumerator WASAPI audio probe on iOS.
+                    method.Body.ExceptionHandlers.Clear();
+                    method.Body.Variables.Clear();
+                    method.Body.Instructions.Clear();
+                    var il = method.Body.GetILProcessor();
+                    il.Append(il.Create(OpCodes.Ldc_I4_1));
+                    il.Append(il.Create(OpCodes.Ret));
+                    platformChecks++;
+                }
+                else if (method.Name == "Obf_I")
+                {
+                    // Skip AVProWwiseBridge audio routing while Wwise is not linked; VideoBridge plays AAC audio directly via AVFoundation.
+                    method.Body.ExceptionHandlers.Clear();
+                    method.Body.Variables.Clear();
+                    method.Body.Instructions.Clear();
+                    method.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
+                    platformChecks++;
+                }
+            }
+
+            if (type.FullName == "RenderHeads.Media.AVProVideo.NullMediaPlayer" && method.HasBody)
+            {
+                var baseType = type.BaseType.Resolve();
+                var baseClose = baseType.Methods.Single(m => m.Name == "CloseMedia");
+                var baseUpdateSubtitles = baseType.Methods.Single(m => m.Name == "UpdateSubtitles");
+                var baseLastError = baseType.Fields.Single(f => f.Name == "_lastError");
+
+                void ReplaceBody(Action<ILProcessor> emit)
+                {
+                    method.Body.ExceptionHandlers.Clear();
+                    method.Body.Variables.Clear();
+                    method.Body.Instructions.Clear();
+                    emit(method.Body.GetILProcessor());
+                    platformChecks++;
+                }
+
+                string? simpleBridge = method.Name switch
+                {
+                    "Play" or "Pause" or "Stop" or "Dispose"
+                    or "IsLooping" or "HasMetaData" or "CanPlay" or "HasAudio" or "HasVideo"
+                    or "IsSeeking" or "IsPlaying" or "IsPaused" or "IsFinished" or "IsBuffering"
+                    or "GetDuration" or "GetVideoWidth" or "GetVideoHeight" or "GetVideoFrameRate"
+                    or "GetTextureFrameCount" or "GetCurrentTime" or "GetPlaybackRate"
+                    or "IsMuted" or "GetVolume" => method.Name,
+                    "GetVideoDisplayRate" => "GetVideoFrameRate",
+                    _ => null
+                };
+
+                if (simpleBridge != null)
+                {
+                    var br = asm.MainModule.ImportReference(videoBridgeMethods[simpleBridge]);
+                    ReplaceBody(il => { il.Append(il.Create(OpCodes.Ldarg_0)); il.Append(il.Create(OpCodes.Call, br)); il.Append(il.Create(OpCodes.Ret)); });
+                }
+                else if (method.Name is "SetLooping" or "Seek" or "SetPlaybackRate" or "MuteAudio" or "SetVolume")
+                {
+                    var br = asm.MainModule.ImportReference(videoBridgeMethods[method.Name]);
+                    ReplaceBody(il => { il.Append(il.Create(OpCodes.Ldarg_0)); il.Append(il.Create(OpCodes.Ldarg_1)); il.Append(il.Create(OpCodes.Call, br)); il.Append(il.Create(OpCodes.Ret)); });
+                }
+                else if (method.Name == "SeekFast")
+                {
+                    var br = asm.MainModule.ImportReference(videoBridgeMethods["Seek"]);
+                    ReplaceBody(il => { il.Append(il.Create(OpCodes.Ldarg_0)); il.Append(il.Create(OpCodes.Ldarg_1)); il.Append(il.Create(OpCodes.Call, br)); il.Append(il.Create(OpCodes.Ret)); });
+                }
+                else if (method.Name == "GetTexture")
+                {
+                    var br = asm.MainModule.ImportReference(videoBridgeMethods["GetTexture"]);
+                    ReplaceBody(il => { il.Append(il.Create(OpCodes.Ldarg_0)); il.Append(il.Create(OpCodes.Call, br)); il.Append(il.Create(OpCodes.Ret)); });
+                }
+                else if (method.Name == "OpenMedia")
+                {
+                    var br = asm.MainModule.ImportReference(videoBridgeMethods["Open"]);
+                    ReplaceBody(il => { il.Append(il.Create(OpCodes.Ldarg_0)); il.Append(il.Create(OpCodes.Ldarg_1)); il.Append(il.Create(OpCodes.Call, br)); il.Append(il.Create(OpCodes.Ret)); });
+                }
+                else if (method.Name == "CloseMedia")
+                {
+                    var br = asm.MainModule.ImportReference(videoBridgeMethods["Close"]);
+                    var bc = asm.MainModule.ImportReference(baseClose);
+                    ReplaceBody(il =>
+                    {
+                        il.Append(il.Create(OpCodes.Ldarg_0));
+                        il.Append(il.Create(OpCodes.Call, br));
+                        il.Append(il.Create(OpCodes.Ldarg_0));
+                        il.Append(il.Create(OpCodes.Call, bc));
+                        il.Append(il.Create(OpCodes.Ret));
+                    });
+                }
+                else if (method.Name is "GetVersion" or "GetExpectedVersion")
+                {
+                    var br = asm.MainModule.ImportReference(videoBridgeMethods["GetVersion"]);
+                    ReplaceBody(il => { il.Append(il.Create(OpCodes.Call, br)); il.Append(il.Create(OpCodes.Ret)); });
+                }
+                else if (method.Name == "InternalGetTextureStereoPacking")
+                {
+                    ReplaceBody(il => { il.Append(il.Create(OpCodes.Ldc_I4_0)); il.Append(il.Create(OpCodes.Ret)); });
+                }
+                else if (method.Name == "RequiresVerticalFlip")
+                {
+                    var br = asm.MainModule.ImportReference(videoBridgeMethods["RequiresVerticalFlip"]);
+                    ReplaceBody(il => { il.Append(il.Create(OpCodes.Call, br)); il.Append(il.Create(OpCodes.Ret)); });
+                }
+                else if (method.Name == "Update")
+                {
+                    var bu = asm.MainModule.ImportReference(baseUpdateSubtitles);
+                    var brUpd = asm.MainModule.ImportReference(videoBridgeMethods["Update"]);
+                    var brErr = asm.MainModule.ImportReference(videoBridgeMethods["PollLastError"]);
+                    var fldErr = asm.MainModule.ImportReference(baseLastError);
+                    ReplaceBody(il =>
+                    {
+                        method.Body.InitLocals = true;
+                        var errLoc = new VariableDefinition(asm.MainModule.TypeSystem.Int32);
+                        method.Body.Variables.Add(errLoc);
+                        var done = il.Create(OpCodes.Ret);
+                        il.Append(il.Create(OpCodes.Ldarg_0));
+                        il.Append(il.Create(OpCodes.Call, bu));
+                        il.Append(il.Create(OpCodes.Ldarg_0));
+                        il.Append(il.Create(OpCodes.Call, brUpd));
+                        il.Append(il.Create(OpCodes.Ldarg_0));
+                        il.Append(il.Create(OpCodes.Call, brErr));
+                        il.Append(il.Create(OpCodes.Stloc, errLoc));
+                        il.Append(il.Create(OpCodes.Ldloc, errLoc));
+                        il.Append(il.Create(OpCodes.Brfalse, done));
+                        il.Append(il.Create(OpCodes.Ldarg_0));
+                        il.Append(il.Create(OpCodes.Ldloc, errLoc));
+                        il.Append(il.Create(OpCodes.Stfld, fldErr));
+                        il.Append(done);
+                    });
                 }
             }
 
