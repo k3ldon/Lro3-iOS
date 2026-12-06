@@ -29,6 +29,5 @@ UI/Default
 UI/Lit/Transparent
 UI/Unlit/Detail
 Unlit/Color
-Unlit/Texture
 Unlit/Transparent
 Unlit/Transparent Cutout

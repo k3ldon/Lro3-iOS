@@ -113,6 +113,38 @@ namespace Ro3Ios.Shell
             {
                 if (!_ours.ContainsKey("HappyEngine/UberFx/ParticleTransparent")) _ours["HappyEngine/UberFx/ParticleTransparent"] = particleOpaque;
             }
+            if (_ours.TryGetValue("Unlit/Texture", out var unlitTex))
+            {
+                foreach (var alias in new[]
+                {
+                    "AVProVideo/Unlit/Opaque (texture+color+fog+stereo support)",
+                    "AVProVideo/Unlit/Transparent (texture+color+fog+stereo+alpha)",
+                    "AVProVideo/Lit/Diffuse (texture+color+fog+stereo support)",
+                })
+                {
+                    if (!_ours.ContainsKey(alias)) _ours[alias] = unlitTex;
+                }
+            }
+            if (_ours.TryGetValue("Base/ModelUnlit", out var modelUnlit))
+            {
+                foreach (var alias in new[] { "Base/ModelUnlitCutoff", "Base/ModelUnlitLine" })
+                    if (!_ours.ContainsKey(alias)) _ours[alias] = modelUnlit;
+            }
+            if (_ours.TryGetValue("Base/ModelObject", out modelObject))
+            {
+                if (!_ours.ContainsKey("Universal Render Pipeline/Autodesk Interactive/AutodeskInteractive"))
+                    _ours["Universal Render Pipeline/Autodesk Interactive/AutodeskInteractive"] = modelObject;
+            }
+            if (_ours.TryGetValue("Base/ModelObjectAlpha", out modelObjectAlpha))
+            {
+                if (!_ours.ContainsKey("Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveMasked"))
+                    _ours["Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveMasked"] = modelObjectAlpha;
+            }
+            if (_ours.TryGetValue("Base/ModelObjectAlphaBlend", out var modelObjectAlphaBlend))
+            {
+                if (!_ours.ContainsKey("Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveTransparent"))
+                    _ours["Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveTransparent"] = modelObjectAlphaBlend;
+            }
             var d3dList = Resources.Load<TextAsset>("Ro3D3DShaders");
             if (d3dList != null)
             {

@@ -28,6 +28,7 @@ public sealed class VideoBridge
     private float _volume = 1f;
     private float _playbackRate = 1f;
     private int _frameCount;
+    private bool _loggedFirstTex;
     private int _width = 256;
     private int _height = 256;
     private double _duration;
@@ -118,7 +119,12 @@ public sealed class VideoBridge
     public static Texture GetTexture(object owner)
     {
         var b = Get(owner);
-        if (b == null || !b._prepared || b._frameCount <= 0) return null;
+        if (b == null || !b._prepared || b._rt == null) return null;
+        if (!b._loggedFirstTex)
+        {
+            b._loggedFirstTex = true;
+            Debug.Log($"[Ro3Ios.Video] GetTexture returning RT {b._rt.width}x{b._rt.height} (frameCount={b._frameCount})");
+        }
         return b._rt;
     }
 
@@ -215,6 +221,7 @@ public sealed class VideoBridge
         _isFinished = false;
         _isSeeking = false;
         _frameCount = 0;
+        _loggedFirstTex = false;
         _duration = 0.0;
         _lastError = 0;
 
@@ -240,9 +247,7 @@ public sealed class VideoBridge
             _vp.aspectRatio = VideoAspectRatio.Stretch;
             _vp.skipOnDrop = true;
             _vp.waitForFirstFrame = true;
-            _vp.sendFrameReadyEvents = true;
             _vp.prepareCompleted += OnPrepareCompleted;
-            _vp.frameReady += OnFrameReady;
             _vp.loopPointReached += OnLoopPointReached;
             _vp.errorReceived += OnErrorReceived;
             _vp.seekCompleted += OnSeekCompleted;
@@ -281,6 +286,7 @@ public sealed class VideoBridge
         }
 
         _prepared = true;
+        _frameCount = 1;
         Debug.Log($"[Ro3Ios.Video] prepared {_width}x{_height} dur={_duration:F2}s audioTracks={_vp.audioTrackCount}");
         if (_wantPlay)
         {
@@ -289,12 +295,6 @@ public sealed class VideoBridge
             _isPaused = false;
             _vp.Play();
         }
-    }
-
-    private void OnFrameReady(VideoPlayer vp, long frameIdx)
-    {
-        _frameCount++;
-        _isSeeking = false;
     }
 
     private void OnLoopPointReached(VideoPlayer vp)
@@ -350,7 +350,13 @@ public sealed class VideoBridge
 
     private void UpdateInternal()
     {
-        if (_vp != null && _prepared && _isPlaying && !_isPaused && !_isLooping && _vp.frameCount > 0 && !_vp.isPlaying && _vp.time >= _duration - 0.05)
+        if (_vp == null || !_prepared) return;
+        if (_vp.isPlaying)
+        {
+            int f = _vp.frame >= 0 ? (int)_vp.frame + 1 : _frameCount + 1;
+            if (f > _frameCount) _frameCount = f;
+        }
+        if (_isPlaying && !_isPaused && !_isLooping && _vp.frameCount > 0 && !_vp.isPlaying && _vp.time >= _duration - 0.05)
         {
             _isPlaying = false;
             _isFinished = true;
@@ -385,7 +391,6 @@ public sealed class VideoBridge
         if (_vp != null)
         {
             _vp.prepareCompleted -= OnPrepareCompleted;
-            _vp.frameReady -= OnFrameReady;
             _vp.loopPointReached -= OnLoopPointReached;
             _vp.errorReceived -= OnErrorReceived;
             _vp.seekCompleted -= OnSeekCompleted;
