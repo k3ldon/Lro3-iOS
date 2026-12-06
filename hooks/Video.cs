@@ -12,18 +12,24 @@ namespace Ro3Ios.Hooks;
 // (Main, Secondary, Loading) operate independently without modifying NullMediaPlayer's fields.
 public sealed class VideoBridge
 {
+    private static readonly object _gate = new();
     private static readonly ConditionalWeakTable<object, VideoBridge> _instances = new();
 
     private GameObject _go;
     private VideoPlayer _vp;
     private RenderTexture _rt;
     private bool _prepared;
+    private bool _preparing;
+    private int _openGen;
+    private int _preparingGen;
     private bool _wantPlay;
     private bool _isPlaying;
     private bool _isPaused;
     private bool _isLooping;
     private bool _isFinished;
     private bool _isSeeking;
+    private float _seekStartTime;
+    private double _pendingSeek = -1.0;
     private bool _muted;
     private float _volume = 1f;
     private float _playbackRate = 1f;
@@ -37,7 +43,7 @@ public sealed class VideoBridge
     private static VideoBridge Get(object owner)
     {
         if (owner == null) return null;
-        lock (_instances)
+        lock (_gate)
         {
             if (!_instances.TryGetValue(owner, out var b))
             {
@@ -61,7 +67,7 @@ public sealed class VideoBridge
     public static void Dispose(object owner)
     {
         if (owner == null) return;
-        lock (_instances)
+        lock (_gate)
         {
             if (_instances.TryGetValue(owner, out var b))
             {
@@ -135,9 +141,21 @@ public sealed class VideoBridge
     {
         var b = Get(owner);
         if (b == null || b._vp == null) return;
+        double target = Math.Max(0.0, time);
         b._isFinished = false;
+        if (!b._prepared)
+        {
+            b._pendingSeek = target;
+            return;
+        }
+        if (Math.Abs(b._vp.time - target) < 0.01)
+        {
+            b._isSeeking = false;
+            return;
+        }
         b._isSeeking = true;
-        b._vp.time = Math.Max(0.0, time);
+        b._seekStartTime = Time.realtimeSinceStartup;
+        b._vp.time = target;
     }
 
     public static double GetCurrentTime(object owner)
@@ -187,6 +205,21 @@ public sealed class VideoBridge
         return e;
     }
 
+    private static string ToFileUri(string filePath)
+    {
+        string p = filePath.Replace('\\', '/');
+        if (!p.StartsWith("/")) p = "/" + p;
+        string[] segs = p.Split('/');
+        for (int i = 0; i < segs.Length; i++)
+        {
+            string s = segs[i];
+            if (s.Length == 0) continue;
+            if (i == 1 && s.Length == 2 && s[1] == ':') continue;
+            segs[i] = Uri.EscapeDataString(s);
+        }
+        return "file://" + string.Join("/", segs);
+    }
+
     private bool OpenInternal(string path)
     {
         CloseInternal();
@@ -210,16 +243,19 @@ public sealed class VideoBridge
                 _lastError = 100; // ErrorCode.LoadFailed
                 return false;
             }
-            normalized = "file://" + normalized;
+            normalized = ToFileUri(normalized);
         }
 
         EnsurePlayer();
         _prepared = false;
+        _preparing = true;
+        _preparingGen = _openGen;
         _wantPlay = false;
         _isPlaying = false;
         _isPaused = false;
         _isFinished = false;
         _isSeeking = false;
+        _pendingSeek = -1.0;
         _frameCount = 0;
         _loggedFirstTex = false;
         _duration = 0.0;
@@ -256,6 +292,9 @@ public sealed class VideoBridge
 
     private void OnPrepareCompleted(VideoPlayer vp)
     {
+        if (!_preparing || _preparingGen != _openGen || _vp == null) return;
+        _preparing = false;
+
         _width = vp.width > 0 ? (int)vp.width : 1280;
         _height = vp.height > 0 ? (int)vp.height : 720;
         _duration = vp.length;
@@ -287,6 +326,17 @@ public sealed class VideoBridge
 
         _prepared = true;
         _frameCount = 1;
+        if (_pendingSeek >= 0.0)
+        {
+            double target = _pendingSeek;
+            _pendingSeek = -1.0;
+            if (Math.Abs(_vp.time - target) >= 0.01)
+            {
+                _isSeeking = true;
+                _seekStartTime = Time.realtimeSinceStartup;
+                _vp.time = target;
+            }
+        }
         Debug.Log($"[Ro3Ios.Video] prepared {_width}x{_height} dur={_duration:F2}s audioTracks={_vp.audioTrackCount}");
         if (_wantPlay)
         {
@@ -316,7 +366,10 @@ public sealed class VideoBridge
     {
         Debug.LogError($"[Ro3Ios.Video] VideoPlayer error: {msg}");
         _lastError = 200; // ErrorCode.DecodeFailed
+        _preparing = false;
         _isPlaying = false;
+        _isSeeking = false;
+        _pendingSeek = -1.0;
     }
 
     private void PlayInternal()
@@ -345,18 +398,22 @@ public sealed class VideoBridge
         _wantPlay = false;
         _isPlaying = false;
         _isPaused = false;
+        _isSeeking = false;
+        _pendingSeek = -1.0;
         if (_vp != null) _vp.Stop();
     }
 
     private void UpdateInternal()
     {
         if (_vp == null || !_prepared) return;
+        if (_isSeeking && (!_vp.isPrepared || Time.realtimeSinceStartup - _seekStartTime > 1.5f))
+            _isSeeking = false;
         if (_vp.isPlaying)
         {
             int f = _vp.frame >= 0 ? (int)_vp.frame + 1 : _frameCount + 1;
             if (f > _frameCount) _frameCount = f;
         }
-        if (_isPlaying && !_isPaused && !_isLooping && _vp.frameCount > 0 && !_vp.isPlaying && _vp.time >= _duration - 0.05)
+        if (_isPlaying && !_isPaused && !_isLooping && _duration > 0.05 && _vp.frameCount > 0 && !_vp.isPlaying && _vp.time >= _duration - 0.05 && (_vp.frame > 0 || _frameCount > 1))
         {
             _isPlaying = false;
             _isFinished = true;
@@ -365,12 +422,15 @@ public sealed class VideoBridge
 
     private void CloseInternal()
     {
+        _openGen++;
+        _preparing = false;
         _prepared = false;
         _wantPlay = false;
         _isPlaying = false;
         _isPaused = false;
         _isFinished = false;
         _isSeeking = false;
+        _pendingSeek = -1.0;
         _frameCount = 0;
         if (_vp != null)
         {

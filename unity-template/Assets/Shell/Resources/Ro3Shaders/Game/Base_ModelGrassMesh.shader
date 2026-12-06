@@ -33,7 +33,7 @@ Shader "Base/ModelGrassMesh"
             #pragma vertex GrassVert
             #pragma fragment frag
             #pragma multi_compile _ DOTS_INSTANCING_ON
-            #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shell/Resources/Ro3Shaders/Game/Ro3Common.hlsl"
             #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Lighting.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
@@ -56,21 +56,6 @@ Shader "Base/ModelGrassMesh"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_GrassDataTex); SAMPLER(sampler_GrassDataTex);
 
-            // Decode the two half-floats packed in the bits of one f32 texel component (PC ushr/and chains).
-            void UnpackHalfs(float src, out half hi, out half lo)
-            {
-                uint bits = asuint(src);
-                hi = f16tof32(bits >> 16);
-                lo = f16tof32(bits & 0xffff);
-            }
-
-            float2 GrassTexelUV(float index, float texW, float texH)
-            {
-                float row = floor(index / texW);
-                float col = index - row * texW;
-                return float2((col + 0.5) / texW, (row + 0.5) / texH);
-            }
-
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -78,6 +63,7 @@ Shader "Base/ModelGrassMesh"
                 float2 uv : TEXCOORD0;
                 float4 color : COLOR;
                 float2 uv2 : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -87,26 +73,23 @@ Shader "Base/ModelGrassMesh"
                 float3 positionWS : TEXCOORD1;
                 float3 normalWS : TEXCOORD2;
                 half4 color : COLOR;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             Varyings GrassVert(Attributes v, uint instanceID : SV_InstanceID)
             {
                 Varyings o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_TRANSFER_INSTANCE_ID(v, o);
 
                 float texW = max(_GrassTexSize.x, 1.0);
                 float texH = max(_GrassTexSize.y, 1.0);
                 float item = instanceID + _GrassBufferOffset;
 
                 // Three consecutive texels = the item's 3x4 transform (PC dp4s on r6/r7/r8).
-                float4 row0 = SAMPLE_TEXTURE2D_LOD(_GrassDataTex, sampler_GrassDataTex, GrassTexelUV(item * 3.0 + 0.0, texW, texH), 0);
-                float4 row1 = SAMPLE_TEXTURE2D_LOD(_GrassDataTex, sampler_GrassDataTex, GrassTexelUV(item * 3.0 + 1.0, texW, texH), 0);
-                float4 row2 = SAMPLE_TEXTURE2D_LOD(_GrassDataTex, sampler_GrassDataTex, GrassTexelUV(item * 3.0 + 2.0, texW, texH), 0);
-
-                // A fourth texel packs per-item extra data as halfs (scale, rotation, tint).
-                float4 extra = SAMPLE_TEXTURE2D_LOD(_GrassDataTex, sampler_GrassDataTex, GrassTexelUV(item * 3.0 + 3.0, texW, texH), 0);
-                half scale0, rot0, scale1, rot1;
-                UnpackHalfs(extra.x, scale0, rot0);
-                UnpackHalfs(extra.y, scale1, rot1);
+                float4 row0 = SAMPLE_TEXTURE2D_LOD(_GrassDataTex, sampler_GrassDataTex, Ro3GridTexelUV(item * 3.0 + 0.0, texW, texH), 0);
+                float4 row1 = SAMPLE_TEXTURE2D_LOD(_GrassDataTex, sampler_GrassDataTex, Ro3GridTexelUV(item * 3.0 + 1.0, texW, texH), 0);
+                float4 row2 = SAMPLE_TEXTURE2D_LOD(_GrassDataTex, sampler_GrassDataTex, Ro3GridTexelUV(item * 3.0 + 2.0, texW, texH), 0);
 
                 float4 pos = float4(v.positionOS.xyz, 1.0);
                 float3 world = float3(
@@ -114,9 +97,15 @@ Shader "Base/ModelGrassMesh"
                     dot(row1, pos),
                     dot(row2, pos));
 
+                float3 nOS = dot(v.normalOS, v.normalOS) > 1e-6 ? v.normalOS : float3(0, 1, 0);
+                float3 worldNormal = float3(
+                    dot(row0.xyz, nOS),
+                    dot(row1.xyz, nOS),
+                    dot(row2.xyz, nOS));
+
                 o.positionWS = world;
                 o.positionCS = TransformWorldToHClip(world);
-                o.normalWS = float3(row0.xyz + row1.xyz + row2.xyz); // approximated world normal
+                o.normalWS = Ro3SafeNormalize(worldNormal, float3(0, 1, 0));
                 o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
                 o.color = half4(v.color);
                 return o;
@@ -124,10 +113,11 @@ Shader "Base/ModelGrassMesh"
 
             half4 frag(Varyings i) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(i);
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv) * _Color;
                 clip(tex.a * i.color.a - _Cutoff);
 
-                float3 n = normalize(i.normalWS);
+                float3 n = Ro3SafeNormalize(i.normalWS, float3(0, 1, 0));
                 half ndl = saturate(dot(n, _MainLightPosition.xyz));
                 half3 sh = max(half3(0.25h, 0.25h, 0.25h), SampleSH(n));
                 half3 col = tex.rgb * i.color.rgb * (sh + _MainLightColor.rgb * ndl * 0.75h);

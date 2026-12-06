@@ -94,6 +94,7 @@ namespace Ro3Ios.Editor
             }
 
             PrepareUrpShaderLibs();
+            ValidatePortedShadersSrpBatcher();
 
             string outDir = GetArg("-ro3Out", "ios/out/xcode");
             Directory.CreateDirectory(outDir);
@@ -295,6 +296,116 @@ namespace Ro3Ios.Editor
 
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
             AssetDatabase.ImportAsset("Assets/Shell/Resources", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        private static void ValidatePortedShadersSrpBatcher()
+        {
+            string gameDir = "Assets/Shell/Resources/Ro3Shaders/Game";
+            if (!Directory.Exists(gameDir)) return;
+
+            var hlslMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in Directory.GetFiles(gameDir, "*.hlsl"))
+                hlslMap[Path.GetFileName(f)] = File.ReadAllText(f);
+
+            var propBlockRe = new Regex(@"Properties\s*\{(.*?)\n\s*\}", RegexOptions.Singleline);
+            var propRe = new Regex(@"(_[A-Za-z0-9_]+)\s*\(");
+            var includeRe = new Regex(@"#include\s+""([^""]+)""");
+            var defineRe = new Regex(@"^\s*#define\s+([A-Za-z0-9_]+)\b", RegexOptions.Multiline);
+            var cbufRe = new Regex(@"CBUFFER_START\s*\(\s*UnityPerMaterial\s*\)(.*?)CBUFFER_END", RegexOptions.Singleline);
+            var varRe = new Regex(@"^(?:float|half|fixed|int|uint)[0-9x]*\s+(_[A-Za-z0-9_]+)\s*;");
+
+            int checkedCount = 0;
+            int errorCount = 0;
+
+            foreach (var shaderPath in Directory.GetFiles(gameDir, "*.shader"))
+            {
+                string src = File.ReadAllText(shaderPath);
+                var pm = propBlockRe.Match(src);
+                var props = new HashSet<string>(StringComparer.Ordinal);
+                if (pm.Success)
+                {
+                    foreach (Match m in propRe.Matches(pm.Groups[1].Value))
+                        props.Add(m.Groups[1].Value);
+                }
+
+                var defines = new HashSet<string>(StringComparer.Ordinal);
+                foreach (Match m in defineRe.Matches(src))
+                    defines.Add(m.Groups[1].Value);
+
+                var sources = new List<string> { src };
+                foreach (Match inc in includeRe.Matches(src))
+                {
+                    string bn = Path.GetFileName(inc.Groups[1].Value);
+                    if (hlslMap.TryGetValue(bn, out var hSrc))
+                        sources.Add(hSrc);
+                }
+
+                foreach (var unit in sources)
+                {
+                    foreach (Match cb in cbufRe.Matches(unit))
+                    {
+                        var stack = new Stack<bool>();
+                        foreach (var rawLine in cb.Groups[1].Value.Split('\n'))
+                        {
+                            string line = Regex.Replace(rawLine, @"//.*", "").Trim();
+                            if (line.Length == 0) continue;
+
+                            if (line.StartsWith("#ifdef "))
+                            {
+                                string sym = line.Substring(7).Trim();
+                                bool parent = stack.Count == 0 || stack.Peek();
+                                stack.Push(parent && defines.Contains(sym));
+                                continue;
+                            }
+                            if (line.StartsWith("#ifndef "))
+                            {
+                                string sym = line.Substring(8).Trim();
+                                bool parent = stack.Count == 0 || stack.Peek();
+                                stack.Push(parent && !defines.Contains(sym));
+                                continue;
+                            }
+                            if (line.StartsWith("#else"))
+                            {
+                                if (stack.Count > 0)
+                                {
+                                    bool cur = stack.Pop();
+                                    bool parent = stack.Count == 0 || stack.Peek();
+                                    stack.Push(parent && !cur);
+                                }
+                                continue;
+                            }
+                            if (line.StartsWith("#endif"))
+                            {
+                                if (stack.Count > 0) stack.Pop();
+                                continue;
+                            }
+                            if (line.StartsWith("#") || (stack.Count > 0 && !stack.Peek()))
+                                continue;
+
+                            var vm = varRe.Match(line);
+                            if (!vm.Success) continue;
+                            string varName = vm.Groups[1].Value;
+                            bool ok = props.Contains(varName);
+                            if (!ok && (varName.EndsWith("_ST") || varName.EndsWith("_TexelSize") || varName.EndsWith("_HDR")))
+                            {
+                                int idx = varName.LastIndexOf('_');
+                                string baseProp = varName.Substring(0, idx);
+                                ok = props.Contains(baseProp);
+                            }
+                            if (!ok)
+                            {
+                                Debug.LogError($"[Ro3Ios.Build] SRP Batcher mismatch in {Path.GetFileName(shaderPath)}: UnityPerMaterial var '{varName}' is not declared in Properties");
+                                errorCount++;
+                            }
+                        }
+                    }
+                }
+                checkedCount++;
+            }
+
+            Debug.Log($"[Ro3Ios.Build] SRP Batcher property check: {checkedCount} ported shaders checked, {errorCount} mismatch(es)");
+            if (errorCount > 0)
+                EditorApplication.Exit(1);
         }
 
         static string GetArg(string name, string defaultValue)

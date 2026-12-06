@@ -30,7 +30,7 @@ Shader "HappyEngine/UberFx/IndicatorRectangle"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
-            #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shell/Resources/Ro3Shaders/Game/Ro3Common.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _IndicatorColor;
@@ -77,7 +77,7 @@ Shader "HappyEngine/UberFx/IndicatorRectangle"
             half4 frag(Varyings i) : SV_Target
             {
                 float2 centered = i.centeredUV;
-                float2 halfSize = 0.5 - _Size.xy * 0.5;
+                float2 halfSize = clamp(_Size.xy, 0.01, 1.0) * 0.5;
                 float d = BoxSDF(centered, halfSize);
 
                 // Border band: |d| < thickness, soft on both sides.

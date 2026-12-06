@@ -38,7 +38,7 @@ Shader "HappyEngine/UberFx/ParticleOpaque"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
-            #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shell/Resources/Ro3Shaders/Game/Ro3Common.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
@@ -112,20 +112,19 @@ Shader "HappyEngine/UberFx/ParticleOpaque"
 
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uvFinal);
 
-                // Channel select (PS icb dp4 with cb2[10].z - 1 selector).
-                half sel;
-                if (_Channel < 0.5) sel = tex.r;
-                else if (_Channel < 1.5) sel = tex.g;
-                else if (_Channel < 2.5) sel = tex.b;
-                else sel = tex.a;
-                half mask = lerp(sel.xxx, tex.rgb, saturate(step(2.0, _Channel) * 0.0));
+                // Channel select (PS icb dp4 with cb2[10].z - 1 selector; 0 = RGBA, 1..4 = R/G/B/A).
+                uint ch = (uint)_Channel;
+                half3 mask = ch == 0 ? tex.rgb
+                    : ch == 1 ? tex.rrr
+                    : ch == 2 ? tex.ggg
+                    : ch == 3 ? tex.bbb
+                    : tex.aaa;
 
                 half3 albedo = mask * _TintColor.rgb * i.color;
 
                 // Environment ramp sampled with the normal's Y (PS t1 sample at (ndl*0.5+0.5, 0.5)).
-                float ndl = dot(normalize(i.normalWS), float3(0.2126, 0.7152, 0.0722));
-                // Note: the PS uses cb2[40] as the light direction; approximate with world up.
-                ndl = dot(normalize(i.normalWS), float3(0, 1, 0));
+                float3 n = Ro3SafeNormalize(i.normalWS, float3(0, 1, 0));
+                float ndl = dot(n, float3(0, 1, 0));
                 half ramp = SAMPLE_TEXTURE2D(_EnvRamp, sampler_EnvRamp, float2(ndl * 0.5 + 0.5, 0.5)).r;
                 half3 ambient = lerp(_AmbientB.rgb, _AmbientA.rgb, ramp);
 
@@ -137,9 +136,9 @@ Shader "HappyEngine/UberFx/ParticleOpaque"
 
                 col *= _Exposure;
 
-                // Screen-space dither discard (PS v5.xy * dp3 + frc chain, cb2[6]).
-                float2 screenUV = i.screenUV.xy / max(i.screenUV.w, 0.0001);
-                float dither = frac(dot(float3(screenUV, 0.5), float3(0.40625, 0.15625, 0.46875)));
+                // Screen-space dither discard in pixel coordinates (PS v5.xy * dp3 + frc chain, cb2[6]).
+                float2 screenPx = (i.screenUV.xy / max(i.screenUV.w, 0.0001)) * _ScreenParams.xy;
+                float dither = frac(dot(float3(screenPx, 0.5), float3(0.40625, 0.15625, 0.46875)));
                 dither = frac(dither + _DitherScale * (dither - 0.5) + 0.5);
                 if (_DitherThreshold - dither < 0.0) discard;
 

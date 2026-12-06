@@ -41,7 +41,7 @@ Shader "HappyEngine/UberFx/Indicator"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
-            #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shell/Resources/Ro3Shaders/Game/Ro3Common.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
@@ -134,7 +134,8 @@ Shader "HappyEngine/UberFx/Indicator"
                 half3 rgb = color.rgb + texCol * texMask;
 
                 half4 o = half4(rgb, alpha);
-                o = pow(max(o, 0.0.xxx), 1.3); // PS final pow(color, 1.3)
+                half4 safeO = max(o, half4(0.0h, 0.0h, 0.0h, 0.0h));
+                o = Ro3SafePow4(safeO, 1.3h) * step(half4(0.0001h, 0.0001h, 0.0001h, 0.0001h), safeO); // PS final pow(color, 1.3)
                 o.a = saturate(o.a);
                 return o;
             }

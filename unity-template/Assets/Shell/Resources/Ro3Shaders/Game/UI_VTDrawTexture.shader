@@ -22,7 +22,7 @@ Shader "UI/VTDrawTexture"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
-            #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shell/Resources/Ro3Shaders/Game/Ro3Common.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;

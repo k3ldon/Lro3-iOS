@@ -6,7 +6,7 @@
 #ifndef RO_CHARACTER_INCLUDED
 #define RO_CHARACTER_INCLUDED
 
-#include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+#include "Assets/Shell/Resources/Ro3Shaders/Game/Ro3Common.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
@@ -19,8 +19,10 @@ CBUFFER_START(UnityPerMaterial)
     float4 _RimLightColor;
     float4 _EmissionColor;
     float4 _StreamEffectColor;
+#ifndef RO_SHOWBASE
     float4 _StreamTilingOffset;
     float4 _DarkColor;
+#endif
     float _LightingThr;
     float _SoftEdge;
     float _RimRange;
@@ -32,7 +34,9 @@ CBUFFER_START(UnityPerMaterial)
     float _BloomThreshold;
     float _MatcapStrength;
     float _MatcapContrast;
+#ifdef RO_SHOWBASE
     float _Cutoff;
+#endif
     float _Alpha;
     float _RemoveBloom;
     float _MatCapToggle;

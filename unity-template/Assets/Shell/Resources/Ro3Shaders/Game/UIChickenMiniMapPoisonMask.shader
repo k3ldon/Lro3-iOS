@@ -7,6 +7,7 @@ Shader "UI/UIChickenMiniMapPoisonMask"
 {
     Properties
     {
+        _MainTex ("Texture", 2D) = "white" {}
         _Center ("Center", Vector) = (0.5,0.5,0,0)
         _Inner ("Inner", Vector) = (0.1,0.1,0.1,0.1)
         _Outer ("Outer", Vector) = (0.4,0.4,0.5,0.5)
@@ -30,7 +31,7 @@ Shader "UI/UIChickenMiniMapPoisonMask"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
-            #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shell/Resources/Ro3Shaders/Game/Ro3Common.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;

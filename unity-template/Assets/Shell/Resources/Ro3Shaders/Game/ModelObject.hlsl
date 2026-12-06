@@ -16,7 +16,7 @@
 // simplified HLSL port: standard URP lighting (main light + SH + up to 4 point lights), _DetailMap scroll,
 // height fog, fresnel, _FogColor blend and emissive.
 
-#include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+#include "Assets/Shell/Resources/Ro3Shaders/Game/Ro3Common.hlsl"
 #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Lighting.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
@@ -106,9 +106,8 @@ half4 ModelObjectFrag(Varyings i, bool alphaTest) : SV_Target
     // Height fade: pixels below the fade height sink toward _FogColor (PS "HeightFog" chain, cb3[11]).
     if (_HeightFadePower > 0.001)
     {
-        half fade = saturate((i.positionWS.y + _HeightFadeStart) * 3.333h);
-        fade = fade * fade * (3.0h - 2.0h * fade);
-        albedo.rgb = lerp(albedo.rgb, _FogColor.rgb, saturate(fade * _FogDensity));
+        half fade = Ro3Smooth01((_HeightFadeStart - i.positionWS.y) * 0.333h);
+        albedo.rgb = lerp(albedo.rgb, _FogColor.rgb, saturate(fade * _HeightFadePower));
     }
 
     // Detail map: scrolling screen-space blend in albedo (PS "DetailMap" chain, 4-tap, cb0[15].y = time).
@@ -116,7 +115,7 @@ half4 ModelObjectFrag(Varyings i, bool alphaTest) : SV_Target
     if (_DetailScale > 0.001)
         albedo.rgb += (detail - 0.5h) * _DetailScale;
 
-    float3 n = normalize(i.normalWS);
+    float3 n = Ro3SafeNormalize(i.normalWS, float3(0, 1, 0));
 
     // Lighting: main light + ambient (VS "CorrectDarkFace"/SH chain) + up to 4 point lights (PS CB2 loop).
     float3 lightColor = _MainLightColor.rgb * 0.5h;
@@ -133,8 +132,10 @@ half4 ModelObjectFrag(Varyings i, bool alphaTest) : SV_Target
     }
 
     // Fresnel (PS "rim" chain, cb3[2]/cb3[9]).
-    half3 viewDir = normalize(GetWorldSpaceViewDir(i.positionWS));
-    half fresnel = pow(1.0h - saturate(dot(n, viewDir)), _FresnelPower) * _FresnelScale;
+    half3 viewDir = Ro3SafeNormalize(GetWorldSpaceViewDir(i.positionWS), float3(0, 1, 0));
+    half fresnel = (_FresnelScale > 0.0001h && _FresnelPower > 0.0001h)
+        ? Ro3SafePow(1.0h - saturate(dot(n, viewDir)), _FresnelPower) * _FresnelScale
+        : 0.0h;
 
     half3 col = albedo.rgb * lighting + _FogColor.rgb * fresnel;
 

@@ -1,5 +1,9 @@
 name: Compile iOS IPA (Xcode)
 
+env:
+  APP_VERSION: '1.0.70'
+  BUILD_NUMBER: '70'
+
 permissions:
   contents: write
 
@@ -65,7 +69,7 @@ jobs:
           buildName: Lro3-Xcode
           buildsPath: build
           buildMethod: Ro3Ios.Editor.BuildIos.Build
-          customParameters: -ro3Out /github/workspace/build/iOS/xcode -ro3Version ${{ github.event.inputs.version || '1.0.0' }}
+          customParameters: -ro3Out /github/workspace/build/iOS/xcode -ro3Version ${{ github.event.inputs.version || env.APP_VERSION }}
           versioning: None
           allowDirtyBuild: true
 
@@ -184,8 +188,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist version in project =="
-          plutil -replace CFBundleVersion -string "69" Unity-iPhone/Info.plist || true
-          plutil -replace CFBundleShortVersionString -string "1.0.69" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleVersion -string "${{ env.BUILD_NUMBER }}" Unity-iPhone/Info.plist || true
+          plutil -replace CFBundleShortVersionString -string "${{ env.APP_VERSION }}" Unity-iPhone/Info.plist || true
 
           echo "== Compiling Unity-iPhone with xcodebuild..."
           xcodebuild -project Unity-iPhone.xcodeproj \
@@ -213,8 +217,8 @@ jobs:
           fi
 
           echo "== Updating Info.plist build version to invalidate SpringBoard icon cache..."
-          plutil -replace CFBundleVersion -string "69" "$APP_DIR/Info.plist" || true
-          plutil -replace CFBundleShortVersionString -string "1.0.69" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleVersion -string "${{ env.BUILD_NUMBER }}" "$APP_DIR/Info.plist" || true
+          plutil -replace CFBundleShortVersionString -string "${{ env.APP_VERSION }}" "$APP_DIR/Info.plist" || true
 
           zip -r9 Lro3-iOS.ipa Payload/
           ls -lh Lro3-iOS.ipa

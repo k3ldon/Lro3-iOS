@@ -10,11 +10,11 @@
 
 #define EXPORT __attribute__((visibility("default")))
 
-EXPORT void CSharp_AkPlatformInitSettings_bEnableAvxSupport_set(void* self, uint8_t val) {
+EXPORT void CSharp_AkPlatformInitSettings_bEnableAvxSupport_set(void* self, int32_t val) {
     (void)self; (void)val;
 }
 
-EXPORT uint8_t CSharp_AkPlatformInitSettings_bEnableAvxSupport_get(void* self) {
+EXPORT int32_t CSharp_AkPlatformInitSettings_bEnableAvxSupport_get(void* self) {
     (void)self;
     return 0;
 }

@@ -34,7 +34,7 @@ Shader "Base/ModelUnlit"
             #pragma multi_compile_local _ _ALPHATEST_ON _ALPHATEST
             #pragma vertex vert
             #pragma fragment frag
-            #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shell/Resources/Ro3Shaders/Game/Ro3Common.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
@@ -102,7 +102,7 @@ Shader "Base/ModelUnlit"
                 UNITY_SETUP_INSTANCE_ID(i);
                 half4 mainTex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
                 half4 baseTex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uvBase);
-                half4 col = mainTex * baseTex * _Color * _BaseColor;
+                half4 col = mainTex * baseTex * _Color * _BaseColor * i.color;
             #if defined(_ALPHATEST_ON) || defined(_ALPHATEST)
                 clip(col.a - (_Cutoff > 0.001 ? _Cutoff : 0.5));
             #else

@@ -11,14 +11,14 @@ Shader "Base/ModelObjectAlpha"
         _EmissionMap ("Emission", 2D) = "black" {}
         _Color ("Color", Color) = (1,1,1,1)
         _FogColor ("Fog Color", Color) = (0.7,0.8,0.9,1)
-        _FogDensity ("Fog Density", Float) = 0.0005
+        _FogDensity ("Fog Density", Float) = 0
         _FogDistance ("Fog Distance", Float) = 500
-        _DetailScale ("Detail Scale", Float) = 0.2
+        _DetailScale ("Detail Scale", Float) = 0
         _DetailSpeed ("Detail Speed", Float) = 0
         _HeightFadeStart ("Height Fade Start", Float) = 0
         _HeightFadePower ("Height Fade Power", Float) = 0
         _FresnelPower ("Fresnel Power", Float) = 3
-        _FresnelScale ("Fresnel Scale", Float) = 0.1
+        _FresnelScale ("Fresnel Scale", Float) = 0
         _DissolveValue ("Dissolve Value", Float) = 0
         _EmissionPower ("Emission Power", Float) = 0
         _Cutoff ("Alpha Cutoff", Float) = 0.4
@@ -29,15 +29,13 @@ Shader "Base/ModelObjectAlpha"
     }
     SubShader
     {
-        Tags { "RenderType"="Transparent" "Queue"="AlphaTest" "RenderPipeline"="UniversalPipeline" "IgnoreProjector"="True" }
+        Tags { "RenderType"="TransparentCutout" "Queue"="AlphaTest" "RenderPipeline"="UniversalPipeline" "IgnoreProjector"="True" }
         Pass
         {
             Name "Forward"
             Tags { "LightMode"="UniversalForward" }
-            Blend SrcAlpha OneMinusSrcAlpha
             Cull [_Cull]
             ZWrite On
-            AlphaToMask On
 
             HLSLPROGRAM
             #pragma target 4.5

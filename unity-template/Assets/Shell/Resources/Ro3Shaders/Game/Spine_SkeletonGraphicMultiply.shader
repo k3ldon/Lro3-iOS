@@ -47,19 +47,19 @@ Shader "Spine/SkeletonGraphic Multiply"
                 o.wpos = v.vertex;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
-                o.color = _Color;
+                o.color = v.color * _Color;
                 return o;
             }
 
             fixed4 frag(v2f i) : SV_Target
             {
-                fixed4 c = tex2D(_MainTex, i.uv);
+                fixed4 c = tex2D(_MainTex, i.uv) * i.color;
                 #ifdef _STRAIGHT_ALPHA_INPUT
-                    c.a = saturate(c.a * i.color.a);
+                    c.rgb = lerp(fixed3(1, 1, 1), c.rgb, c.a);
                 #endif
                 #ifdef UNITY_UI_CLIP_RECT
                     half2 m = saturate((_ClipRect.zw - _ClipRect.xy - abs(i.wpos.xy * 2 - _ClipRect.xy - _ClipRect.zw)) / max(float2(_UIMaskSoftnessX, _UIMaskSoftnessY), 1e-4));
-                    c *= m.x * m.y;
+                    c = lerp(fixed4(1, 1, 1, 1), c, m.x * m.y);
                 #endif
                 return c;
             }

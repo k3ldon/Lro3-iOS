@@ -33,6 +33,49 @@ namespace Ro3Ios.Shell
         private static readonly PropertyInfo UrpMsaa = UrpAssetType?.GetProperty("msaaSampleCount");
         private static int _lastSanitizedUrpId;
 
+        private static readonly (string Target, string[] Aliases)[] ShaderAliases =
+        {
+            ("Base/ModelObjectAlphaSkin4", new[]
+            {
+                "Base/ModelObjectAlphaSkin", "Base/ModelObjectAlphaSkin2",
+                "GPUSkinning/GPUSkinning_Specular_Skin2", "GPUSkinning/GPUSkinning_Specular_Skin4",
+                "GPUSkinning/GPUSkinning_Unlit_Skin2", "GPUSkinning/GPUSkinning_Unlit_Skin4",
+            }),
+            ("ROMeta/3DCharacter/BattleBase", new[]
+            {
+                "ROMeta/3DCharacter/BattleBaseSkin", "ROMeta/3DCharacter/BattleBaseSkin2", "ROMeta/3DCharacter/BattleBaseSkin4",
+            }),
+            ("Spine/Blend Modes/Skeleton PMA Additive", new[]
+            {
+                "Spine/SkeletonGraphic Additive", "Spine/SkeletonGraphic Screen",
+            }),
+            ("Spine/SkeletonGraphic", new[] { "Spine/Skeleton" }),
+            ("HappyEngine/UberFx/Indicator", new[] { "HappyEngine/UberFx/IndicatorAdditive" }),
+            ("Base/ModelObject", new[]
+            {
+                "Base/ModelObjectSimple", "Base/ModelObjectNoFog", "Base/ModelObjectDissolve", "Base/ModelObjectEmission",
+                "Universal Render Pipeline/Autodesk Interactive/AutodeskInteractive",
+            }),
+            ("Base/ModelObjectAlpha", new[]
+            {
+                "Base/ModelObjectAlphaBlend", "Base/ModelObjectAlphaEmission", "Base/ModelObjectAlphaDissolve",
+                "Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveMasked",
+            }),
+            ("Base/ModelObjectAlphaBlend", new[]
+            {
+                "Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveTransparent",
+            }),
+            ("UI/InGame/SkillIndicatorSimple", new[] { "UI/InGame/SkillIndicatorCircle" }),
+            ("HappyEngine/UberFx/ParticleOpaque", new[] { "HappyEngine/UberFx/ParticleTransparent" }),
+            ("Unlit/Texture", new[]
+            {
+                "AVProVideo/Unlit/Opaque (texture+color+fog+stereo support)",
+                "AVProVideo/Unlit/Transparent (texture+color+fog+stereo+alpha)",
+                "AVProVideo/Lit/Diffuse (texture+color+fog+stereo support)",
+            }),
+            ("Base/ModelUnlit", new[] { "Base/ModelUnlitCutoff", "Base/ModelUnlitLine" }),
+        };
+
         public static void Install()
         {
             if (_installed) return;
@@ -50,100 +93,13 @@ namespace Ro3Ios.Shell
                 if (s != null && !_ours.ContainsKey(s.name))
                     _ours[s.name] = s;
             }
-            if (_ours.TryGetValue("Base/ModelObjectAlphaSkin4", out var skin4))
+            foreach (var (target, aliases) in ShaderAliases)
             {
-                foreach (var alias in new[]
+                if (!_ours.TryGetValue(target, out var shader)) continue;
+                foreach (var alias in aliases)
                 {
-                    "Base/ModelObjectAlphaSkin", "Base/ModelObjectAlphaSkin2",
-                    "GPUSkinning/GPUSkinning_Specular_Skin2", "GPUSkinning/GPUSkinning_Specular_Skin4",
-                    "GPUSkinning/GPUSkinning_Unlit_Skin2", "GPUSkinning/GPUSkinning_Unlit_Skin4",
-                })
-                {
-                    if (!_ours.ContainsKey(alias)) _ours[alias] = skin4;
+                    if (!_ours.ContainsKey(alias)) _ours[alias] = shader;
                 }
-            }
-            if (_ours.TryGetValue("ROMeta/3DCharacter/BattleBase", out var battleBase))
-            {
-                foreach (var alias in new[]
-                {
-                    "ROMeta/3DCharacter/BattleBaseSkin", "ROMeta/3DCharacter/BattleBaseSkin2", "ROMeta/3DCharacter/BattleBaseSkin4",
-                })
-                {
-                    if (!_ours.ContainsKey(alias)) _ours[alias] = battleBase;
-                }
-            }
-            if (_ours.TryGetValue("Spine/Blend Modes/Skeleton PMA Additive", out var spineAdd))
-            {
-                foreach (var alias in new[] { "Spine/SkeletonGraphic Additive", "Spine/SkeletonGraphic Screen" })
-                    if (!_ours.ContainsKey(alias)) _ours[alias] = spineAdd;
-            }
-            if (_ours.TryGetValue("Spine/SkeletonGraphic", out var spineUi))
-            {
-                if (!_ours.ContainsKey("Spine/Skeleton")) _ours["Spine/Skeleton"] = spineUi;
-            }
-            if (_ours.TryGetValue("HappyEngine/UberFx/Indicator", out var indicator))
-            {
-                if (!_ours.ContainsKey("HappyEngine/UberFx/IndicatorAdditive")) _ours["HappyEngine/UberFx/IndicatorAdditive"] = indicator;
-            }
-            if (_ours.TryGetValue("Base/ModelObject", out var modelObject))
-            {
-                foreach (var alias in new[]
-                {
-                    "Base/ModelObjectSimple", "Base/ModelObjectNoFog", "Base/ModelObjectDissolve", "Base/ModelObjectEmission",
-                })
-                {
-                    if (!_ours.ContainsKey(alias)) _ours[alias] = modelObject;
-                }
-            }
-            if (_ours.TryGetValue("Base/ModelObjectAlpha", out var modelObjectAlpha))
-            {
-                foreach (var alias in new[]
-                {
-                    "Base/ModelObjectAlphaBlend", "Base/ModelObjectAlphaEmission", "Base/ModelObjectAlphaDissolve",
-                })
-                {
-                    if (!_ours.ContainsKey(alias)) _ours[alias] = modelObjectAlpha;
-                }
-            }
-            if (_ours.TryGetValue("UI/InGame/SkillIndicatorSimple", out var skillIndicator))
-            {
-                if (!_ours.ContainsKey("UI/InGame/SkillIndicatorCircle")) _ours["UI/InGame/SkillIndicatorCircle"] = skillIndicator;
-            }
-            if (_ours.TryGetValue("HappyEngine/UberFx/ParticleOpaque", out var particleOpaque))
-            {
-                if (!_ours.ContainsKey("HappyEngine/UberFx/ParticleTransparent")) _ours["HappyEngine/UberFx/ParticleTransparent"] = particleOpaque;
-            }
-            if (_ours.TryGetValue("Unlit/Texture", out var unlitTex))
-            {
-                foreach (var alias in new[]
-                {
-                    "AVProVideo/Unlit/Opaque (texture+color+fog+stereo support)",
-                    "AVProVideo/Unlit/Transparent (texture+color+fog+stereo+alpha)",
-                    "AVProVideo/Lit/Diffuse (texture+color+fog+stereo support)",
-                })
-                {
-                    if (!_ours.ContainsKey(alias)) _ours[alias] = unlitTex;
-                }
-            }
-            if (_ours.TryGetValue("Base/ModelUnlit", out var modelUnlit))
-            {
-                foreach (var alias in new[] { "Base/ModelUnlitCutoff", "Base/ModelUnlitLine" })
-                    if (!_ours.ContainsKey(alias)) _ours[alias] = modelUnlit;
-            }
-            if (_ours.TryGetValue("Base/ModelObject", out modelObject))
-            {
-                if (!_ours.ContainsKey("Universal Render Pipeline/Autodesk Interactive/AutodeskInteractive"))
-                    _ours["Universal Render Pipeline/Autodesk Interactive/AutodeskInteractive"] = modelObject;
-            }
-            if (_ours.TryGetValue("Base/ModelObjectAlpha", out modelObjectAlpha))
-            {
-                if (!_ours.ContainsKey("Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveMasked"))
-                    _ours["Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveMasked"] = modelObjectAlpha;
-            }
-            if (_ours.TryGetValue("Base/ModelObjectAlphaBlend", out var modelObjectAlphaBlend))
-            {
-                if (!_ours.ContainsKey("Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveTransparent"))
-                    _ours["Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveTransparent"] = modelObjectAlphaBlend;
             }
             var d3dList = Resources.Load<TextAsset>("Ro3D3DShaders");
             if (d3dList != null)
@@ -283,8 +239,8 @@ namespace Ro3Ios.Shell
         {
             if (shader == null) return null;
             var name = shader.name;
-            if (_ours.TryGetValue(name, out var own)) return own;
-            if (name.StartsWith("Soft Mask/") && _ours.TryGetValue(name.Substring("Soft Mask/".Length), out own)) return own;
+            if (_ours.TryGetValue(name, out var own) && own != null && own.isSupported) return own;
+            if (name.StartsWith("Soft Mask/") && _ours.TryGetValue(name.Substring("Soft Mask/".Length), out own) && own != null && own.isSupported) return own;
             if (shader.isSupported && name != "Hidden/InternalErrorShader" && !IsPcOnly(name)) return null;
             if (IsFullScreen(name)) return null;
             var kind = Classify(name);
@@ -323,8 +279,9 @@ namespace Ro3Ios.Shell
             if (!late && _fine.TryGetValue(id, out var fineShader) && fineShader == shader) return;
 
             var name = shader.name;
-            bool own = _ours.TryGetValue(name, out var replacement)
-                || (name.StartsWith("Soft Mask/") && _ours.TryGetValue(name.Substring("Soft Mask/".Length), out replacement));
+            bool own = (_ours.TryGetValue(name, out var replacement)
+                || (name.StartsWith("Soft Mask/") && _ours.TryGetValue(name.Substring("Soft Mask/".Length), out replacement)))
+                && replacement != null && replacement.isSupported;
 
             if ((own && shader == replacement) || (!own && shader.isSupported && name != "Hidden/InternalErrorShader" && !IsPcOnly(name)))
             {

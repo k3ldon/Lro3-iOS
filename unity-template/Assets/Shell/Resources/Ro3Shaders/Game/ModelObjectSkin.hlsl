@@ -1,22 +1,14 @@
 #ifndef RO3_MODEL_OBJECT_SKIN_INCLUDED
 #define RO3_MODEL_OBJECT_SKIN_INCLUDED
 
-#include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Core.hlsl"
+#include "Assets/Shell/Resources/Ro3Shaders/Game/Ro3Common.hlsl"
 #include "Assets/Ro3Shaders/Lib/universal/ShaderLibrary/Lighting.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
     float4 _MainTex_ST;
-    float4 _FlowMap_ST;
     half4 _Color;
-    half4 _Emission;
     float _Cutoff;
     float _Cull;
-    float _EmissionPower;
-    float _EmissionSpeed;
-    float _EmissionAmplitude;
-    float _CorrectObjectDarkFaceColor;
-    float _CorrectSceneColorValue;
-    float _IndirectLightScale;
 CBUFFER_END
 
 TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
