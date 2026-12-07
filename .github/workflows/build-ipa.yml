@@ -163,6 +163,10 @@ jobs:
 
           echo "== Patching UnityFramework other linker flags to link libPlugins.a, libxlua.a, sqlite3, c++ + Wwise static libs =="
           cp /tmp/wwise-libs/lib/libAkUnitySoundEngine.a xcode/Libraries/
+          # Integration .a ships duplicated members with corrupted names (DelayLineLight.o vs
+          # DelayLineLighu.o, ...) defining the same symbols -> 171 duplicate symbols under
+          # -force_load. Dedup by object body hash and repackage.
+          python3 tools/wwise_dedup.py xcode/Libraries/libAkUnitySoundEngine.a xcode/Libraries/libAkUnitySoundEngine.a
           python3 - << 'PYEOF'
           import sys
           # libAkUnitySoundEngine.a (integration) already statically contains the SDK core,
