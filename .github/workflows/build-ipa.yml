@@ -142,7 +142,7 @@ jobs:
             [ -f "/tmp/wwise-libs/lib/$f" ] || { echo "::error::missing $f"; exit 1; }
           done
           # arm64 sanity check
-          file /tmp/wwise-libs/lib/libAkSoundEngine.a | grep -q ar || { echo "::error::libAkSoundEngine.a not an ar archive"; exit 1; }
+          file /tmp/wwise-libs/lib/libAkUnitySoundEngine.a | grep -q ar || { echo "::error::libAkUnitySoundEngine.a not an ar archive"; exit 1; }
 
           echo "== Compiling native plugins (fsni_darwin + stubs_ios + wwise_ios_shim + ro3_tex BCn/Crunch decoder) into libPlugins.a =="
           ISYSROOT=$(xcrun --sdk iphoneos --show-sdk-path)
