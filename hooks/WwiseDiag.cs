@@ -1,0 +1,100 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using UnityEngine;
+
+namespace Ro3Ios.Hooks;
+
+// One-shot Wwise audio diagnostics. The game's own [AD_WwiseManager] logs go through
+// GS_Debug.ShowLog which is gated behind the lua-debug marker file, so bank-load
+// failures are invisible on device. These logs go straight to UnityEngine.Debug.Log
+// and therefore always show in Xcode/syslog.
+public static class WwiseDiag
+{
+    private static readonly System.Collections.Generic.HashSet<string> Dumped = new();
+
+    public static void Dump(string tag)
+    {
+        try
+        {
+            if (!Dumped.Add(tag)) return;
+            var sb = new StringBuilder($"[Ro3Ios.Wwise] {tag}:\n");
+
+            string persist = Application.persistentDataPath;
+            string saHooked = Paths.StreamingAssets();
+            string saReal = Application.streamingAssetsPath;
+            sb.Append($"  persistentDataPath={persist}\n");
+            sb.Append($"  streamingAssets(hooked)={saHooked}\n");
+            sb.Append($"  streamingAssets(real)={saReal}\n");
+
+            string patchPath = TryStaticProp("HappyEngine.Runtime.NewRuntimeSystem.RuntimeConst", "PatchPath");
+            string vfsPath = TryStaticProp("HappyEngine.Runtime.NewRuntimeSystem.RuntimeConst", "VFSPath");
+            sb.Append($"  RuntimeConst.PatchPath={patchPath ?? "<null>"}\n");
+            sb.Append($"  RuntimeConst.VFSPath={vfsPath ?? "<null>"}\n");
+
+            foreach (var (label, root) in new[]
+                     {
+                         ("vfs", vfsPath), ("patch", patchPath), ("persist", persist),
+                         ("saHooked", saHooked), ("saReal", saReal)
+                     })
+            {
+                if (string.IsNullOrEmpty(root)) continue;
+                foreach (var sub in new[] { "Audio/GeneratedSoundBanks/Windows", "GeneratedSoundBanks/Windows" })
+                {
+                    string dir = Path.Combine(root, sub);
+                    string init = Path.Combine(dir, "Init.bnk");
+                    if (File.Exists(init))
+                    {
+                        int bnks = 0;
+                        try { bnks = Directory.GetFiles(dir, "*.bnk", SearchOption.TopDirectoryOnly).Length; }
+                        catch { }
+                        sb.Append($"  FOUND [{label}] {dir} Init.bnk={new FileInfo(init).Length}B bnks={bnks}\n");
+                    }
+                }
+            }
+
+            // language mapping files that gate bank downloads
+            foreach (var (label, root) in new[] { ("vfs", vfsPath), ("saHooked", saHooked), ("saReal", saReal) })
+            {
+                if (string.IsNullOrEmpty(root)) continue;
+                foreach (var f in new[] { "Audio/WwiseBankMapping.json", "WwiseBankMapping.json", "Audio/WwiseFirstPackFiles.json" })
+                {
+                    string p = Path.Combine(root, f);
+                    if (File.Exists(p)) sb.Append($"  FOUND [{label}] {p} {new FileInfo(p).Length}B\n");
+                }
+            }
+
+            Debug.Log(sb.ToString());
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[Ro3Ios.Wwise] {tag} diag failed: {e.Message}");
+        }
+    }
+
+    public static void DumpBankResult(object result)
+    {
+        try
+        {
+            if (!Dumped.Add("bankLoadResult")) return;
+            Debug.Log($"[Ro3Ios.Wwise] first LoadBank result: {result} (0/1 = AK_Success)");
+        }
+        catch { }
+    }
+
+    private static string TryStaticProp(string typeName, string prop)
+    {
+        try
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var t = asm.GetType(typeName);
+                if (t == null) continue;
+                return t.GetProperty(prop, BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as string;
+            }
+        }
+        catch { }
+        return null;
+    }
+}

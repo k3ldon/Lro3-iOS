@@ -45,6 +45,8 @@ var authStart3 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m 
 var getGatePem = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "GetGatePublicKeyPem");
 var videoBridgeType = hooks.MainModule.GetType("Ro3Ios.Hooks.VideoBridge");
 var videoBridgeMethods = videoBridgeType.Methods.Where(m => m.IsPublic && m.IsStatic).ToDictionary(m => m.Name);
+var wwiseDump = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "Dump");
+var wwiseBankResult = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "DumpBankResult");
 
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(managed);
@@ -395,6 +397,30 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
 
             // AD_WwiseManager.ClearWaitLoadEvents no longer needs the stub patch:
             // Wwise is linked for real on iOS (official SDK static libs) and Init.bnk loads normally.
+
+            if (type.FullName == "AD_WwiseManager" && method.HasBody)
+            {
+                // Audio diagnostics: dump every search path + bank file presence on device,
+                // plus every bank load result. One-line inserts, original body untouched.
+                if (method.Name is "SetupBankSearchPaths" or "LoadInitBank" or "CheckLoadTimeout" or "LoadWwiseBankMapping")
+                {
+                    var il = method.Body.GetILProcessor();
+                    var first = method.Body.Instructions[0];
+                    il.InsertBefore(first, il.Create(OpCodes.Ldstr, method.Name));
+                    il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(wwiseDump)));
+                    platformChecks++;
+                }
+                else if (method.Name == "<StartLoadBank>b__86_0" && method.Parameters.Count == 1
+                         && method.Parameters[0].ParameterType.FullName == "System.UInt32")
+                {
+                    var il = method.Body.GetILProcessor();
+                    var first = method.Body.Instructions[0];
+                    il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
+                    il.InsertBefore(first, il.Create(OpCodes.Box, asm.MainModule.TypeSystem.UInt32));
+                    il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(wwiseBankResult)));
+                    platformChecks++;
+                }
+            }
 
             if (type.FullName == "Obf_H.Obf_tC" && method.Name == "Obf_ahA" && method.HasBody)
             {
