@@ -8,11 +8,23 @@ namespace Ro3Ios.Hooks;
 
 // One-shot Wwise audio diagnostics. The game's own [AD_WwiseManager] logs go through
 // GS_Debug.ShowLog which is gated behind the lua-debug marker file, so bank-load
-// failures are invisible on device. These logs go straight to UnityEngine.Debug.Log
-// and therefore always show in Xcode/syslog.
+// failures are invisible on device. Debug.Log is redacted (<private>) in the USB
+// syslog, so results are ALSO appended to persistentDataPath/wwise-diag.txt, which
+// can be pulled off the device.
 public static class WwiseDiag
 {
     private static readonly System.Collections.Generic.HashSet<string> Dumped = new();
+
+    private static void Write(string text)
+    {
+        Debug.Log(text);
+        try
+        {
+            var path = Path.Combine(Application.persistentDataPath, "wwise-diag.txt");
+            File.AppendAllText(path, text + "\n");
+        }
+        catch { }
+    }
 
     public static void Dump(string tag)
     {
@@ -65,11 +77,11 @@ public static class WwiseDiag
                 }
             }
 
-            Debug.Log(sb.ToString());
+            Write(sb.ToString());
         }
         catch (Exception e)
         {
-            Debug.LogError($"[Ro3Ios.Wwise] {tag} diag failed: {e.Message}");
+            Write($"[Ro3Ios.Wwise] {tag} diag failed: {e.Message}");
         }
     }
 
@@ -78,7 +90,7 @@ public static class WwiseDiag
         try
         {
             if (!Dumped.Add("bankLoadResult")) return;
-            Debug.Log($"[Ro3Ios.Wwise] first LoadBank result: {result} (0/1 = AK_Success)");
+            Write($"[Ro3Ios.Wwise] first LoadBank result: {result} (0/1 = AK_Success)");
         }
         catch { }
     }
