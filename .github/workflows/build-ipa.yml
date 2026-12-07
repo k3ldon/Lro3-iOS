@@ -163,24 +163,27 @@ jobs:
 
           echo "== Patching UnityFramework other linker flags to link libPlugins.a, libxlua.a, sqlite3, c++ + Wwise static libs =="
           cp /tmp/wwise-libs/lib/*.a xcode/Libraries/
-          WWISE_FLAGS='-lPlugins",\n\t\t\t\t\t"-lxlua",\n\t\t\t\t\t"-lsqlite3",\n\t\t\t\t\t"-lc++'
-          for a in AkSoundEngine AkMusicEngine AkMemoryMgr AkStreamMgr AkSpatialAudio AkVorbisDecoder AkOpusDecoder AkUnitySoundEngine AkCompressorFX AkDelayFX AkExpanderFX AkGainFX AkMatrixReverbFX AkMeterFX AkParametricEQFX AkPeakLimiterFX AkRoomVerbFX AkStereoDelayFX AkTremoloFX; do
-            WWISE_FLAGS="$WWISE_FLAGS\",\n\t\t\t\t\t\"-force_load\",\n\t\t\t\t\t\"\$(SRCROOT)/Libraries/lib$a.a"
-          done
-          WWISE_FLAGS="$WWISE_FLAGS\",\n\t\t\t\t\t\"-framework AudioToolbox\",\n\t\t\t\t\t\"-framework AVFoundation\",\n\t\t\t\t\t\"-framework CoreFoundation\",\n\t\t\t\t\t\"-framework CoreMedia\",\n\t\t\t\t\t\"-framework Metal\",\n\t\t\t\t\t\"-framework MetalKit\",\n\t\t\t\t\t\"-framework MetalPerformanceShaders"
-          python3 - "$WWISE_FLAGS" << 'PYEOF'
+          python3 - << 'PYEOF'
           import sys
-          flags = sys.argv[1]
+          libs = ['AkSoundEngine', 'AkMusicEngine', 'AkMemoryMgr', 'AkStreamMgr', 'AkSpatialAudio',
+                  'AkVorbisDecoder', 'AkOpusDecoder', 'AkUnitySoundEngine', 'AkCompressorFX', 'AkDelayFX',
+                  'AkExpanderFX', 'AkGainFX', 'AkMatrixReverbFX', 'AkMeterFX', 'AkParametricEQFX',
+                  'AkPeakLimiterFX', 'AkRoomVerbFX', 'AkStereoDelayFX', 'AkTremoloFX']
+          fw = ['AudioToolbox', 'AVFoundation', 'CoreFoundation', 'CoreMedia', 'Metal', 'MetalKit', 'MetalPerformanceShaders']
+          flags = ['-lPlugins', '-lxlua', '-lsqlite3', '-lc++']
+          for l in libs:
+              flags += ['-force_load', '$(SRCROOT)/Libraries/lib%s.a' % l]
+          flags += ['-framework %s' % f for f in fw]
           path = 'xcode/Unity-iPhone.xcodeproj/project.pbxproj'
           with open(path, 'r', encoding='utf-8') as f:
               content = f.read()
           target = '"$(OTHER_LDFLAGS_FRAMEWORK)",'
-          replacement = '"$(OTHER_LDFLAGS_FRAMEWORK)",\n\t\t\t\t\t"' + flags + '",'
+          replacement = target + '\n\t\t\t\t\t' + ',\n\t\t\t\t\t'.join('"%s"' % x for x in flags) + ','
           if target in content:
               content = content.replace(target, replacement)
               with open(path, 'w', encoding='utf-8') as f:
                   f.write(content)
-              print("Successfully injected link flags (Plugins/xlua/sqlite3/c++ + 19 Wwise libs force-loaded + frameworks) into UnityFramework OTHER_LDFLAGS")
+              print("Successfully injected link flags (%d entries: Plugins/xlua/sqlite3/c++ + 19 Wwise libs force-loaded + frameworks)" % len(flags))
           else:
               print("WARNING: target not found in project.pbxproj")
               sys.exit(1)
