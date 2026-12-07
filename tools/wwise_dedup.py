@@ -28,7 +28,7 @@ for m in members:
     fp = os.path.join(tmp, m)
     with open(fp, 'wb') as f:
         subprocess.check_call(['ar', 'p', src, m], stdout=f)
-    syms = subprocess.check_output(['nm', '-gU', '--defined-symbols', fp]).decode('latin1')
+    syms = subprocess.check_output(['nm', '-gU', fp]).decode('latin1')
     defined = sorted(l.split(' ', 2)[-1] for l in syms.splitlines() if l.strip())
     key = tuple(defined)
     if key in keymap:
