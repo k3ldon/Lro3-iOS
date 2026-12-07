@@ -14,10 +14,12 @@ var hooksPath = args[1];
 var skip = new Regex(@"^(UnityEngine(\..+)?|Unity\..+|mscorlib|netstandard|System(\..+)?|Microsoft\..+|Ro3Ios\.Hooks)\.dll$");
 var noInit = new Regex(@"^(RecoveryLaunchGate|HL\.Windows\..+|DeNA\.Anjin\.Launcher)$");
 
-var iosStaticLibs = new Regex(@"^(fsni|libfsni|xlua|libxlua|sqlite3|libsqlite3|cjson|ktx|RecastDll)(\.dll|\.so)?$", RegexOptions.IgnoreCase);
+// AkUnitySoundEngine is linked for real on iOS (official Wwise SDK static libs),
+// so its P/Invokes must resolve via __Internal like the other static libs.
+var iosStaticLibs = new Regex(@"^(fsni|libfsni|xlua|libxlua|sqlite3|libsqlite3|cjson|ktx|RecastDll|AkUnitySoundEngine)(\.dll|\.so)?$", RegexOptions.IgnoreCase);
 
 var windowsDll = new Regex(@"^(kernel32|user32|imm32|winmm|advapi32|gdi32|shell32|shcore|dwmapi|ntdll|ole32|psapi|version|dbghelp|setupapi|iphlpapi|ws2_32|winhttp|wininet|crypt32|comdlg32"
-    + @"|AkUnitySoundEngine|ImSDK|gmesdk|AVProVideo|AVProVideoWinRT|libvlc|CrashSight64|httpdnsplugin|NetworkDiagnosis|windowsplugin|native-lib"
+    + @"|ImSDK|gmesdk|AVProVideo|AVProVideoWinRT|libvlc|CrashSight64|httpdnsplugin|NetworkDiagnosis|windowsplugin|native-lib"
     + @"|winuiplugin|TXFFmpeg|TXSoundTouch)(\.dll)?$", RegexOptions.IgnoreCase);
 
 using var hooks = AssemblyDefinition.ReadAssembly(hooksPath);
@@ -391,41 +393,8 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 platformChecks++;
             }
 
-            if (type.FullName == "AD_WwiseManager" && method.Name == "ClearWaitLoadEvents" && method.HasBody)
-            {
-                // Wwise is fully stubbed on iOS: Init.bnk load always fails after a 15s timeout.
-                // ClearWaitLoadEvents empties the wait queues but only the success path runs
-                // ExecuteWaitInitCallbacks, so anything queued via CallAfterInit waits forever.
-                // Release the callbacks and mark the init bank loaded so boot continues without audio.
-                var loadedField = type.Fields.First(x => x.Name == "loadedInitBank");
-                var execWait = type.Methods.First(x => x.Name == "ExecuteWaitInitCallbacks");
-                MethodReference debugLog = null;
-                foreach (var td in asm.MainModule.Types.SelectMany(FlattenTypes))
-                foreach (var m2 in td.Methods)
-                {
-                    if (m2.Body == null) continue;
-                    foreach (var ins in m2.Body.Instructions)
-                        if (ins.Operand is MethodReference lmr && lmr.Name == "Log" && lmr.DeclaringType.FullName == "UnityEngine.Debug")
-                        { debugLog = lmr; break; }
-                    if (debugLog != null) break;
-                }
-                if (debugLog == null || debugLog.Parameters.Count != 1 || debugLog.Parameters[0].ParameterType.MetadataType != MetadataType.Object)
-                {
-                    var debugType = asm.MainModule.GetTypeReferences().First(r => r.FullName == "UnityEngine.Debug");
-                    debugLog = new MethodReference("Log", asm.MainModule.TypeSystem.Void, debugType) { HasThis = false };
-                    debugLog.Parameters.Add(new ParameterDefinition(asm.MainModule.TypeSystem.Object));
-                }
-                var il = method.Body.GetILProcessor();
-                var first = method.Body.Instructions[0];
-                il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
-                il.InsertBefore(first, il.Create(OpCodes.Ldc_I4_1));
-                il.InsertBefore(first, il.Create(OpCodes.Stfld, loadedField));
-                il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
-                il.InsertBefore(first, il.Create(OpCodes.Call, execWait));
-                il.InsertBefore(first, il.Create(OpCodes.Ldstr, "[Ro3Emu] Wwise InitBank failed on iOS (stubs) - releasing wait-init callbacks, continuing without audio"));
-                il.InsertBefore(first, il.Create(OpCodes.Call, debugLog));
-                platformChecks++;
-            }
+            // AD_WwiseManager.ClearWaitLoadEvents no longer needs the stub patch:
+            // Wwise is linked for real on iOS (official SDK static libs) and Init.bnk loads normally.
 
             if (type.FullName == "Obf_H.Obf_tC" && method.Name == "Obf_ahA" && method.HasBody)
             {
@@ -757,7 +726,7 @@ static void PatchAvProAdapter(MethodDefinition method, ref int platformChecks)
     }
     else if (method.Name == "Obf_I")
     {
-        // Skip AVProWwiseBridge audio routing while Wwise is not linked; VideoBridge plays AAC audio directly via AVFoundation.
+        // Keep bypassing AVProWwiseBridge audio routing; VideoBridge plays AAC audio directly via AVFoundation.
         ReplaceMethodBody(method, il => il.Append(il.Create(OpCodes.Ret)));
         platformChecks++;
     }

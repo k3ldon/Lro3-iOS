@@ -1,8 +1,8 @@
 name: Compile iOS IPA (Xcode)
 
 env:
-  APP_VERSION: '1.0.70'
-  BUILD_NUMBER: '70'
+  APP_VERSION: '1.0.71'
+  BUILD_NUMBER: '71'
 
 permissions:
   contents: write
@@ -124,12 +124,33 @@ jobs:
           chmod +x native/xlua/build-xlua-ios.sh
           bash native/xlua/build-xlua-ios.sh xcode/Libraries /tmp/xlua-ios-build
 
-          echo "== Compiling native plugins (fsni_darwin + stubs_ios + ro3_tex BCn/Crunch decoder) into libPlugins.a =="
+          echo "== Downloading Wwise iOS static libs (private release asset) =="
+          if [ -z "${{ secrets.WWISE_TOKEN }}" ] || [ -z "${{ secrets.WWISE_RELEASE_URL }}" ]; then
+            echo "::error::WWISE_TOKEN or WWISE_RELEASE_URL secret missing"
+            exit 1
+          fi
+          curl -fsSL --retry 3 --retry-delay 5 \
+            -H "Authorization: token ${{ secrets.WWISE_TOKEN }}" \
+            -H "Accept: application/octet-stream" \
+            -o /tmp/wwise-ios-libs.tar.gz \
+            "${{ secrets.WWISE_RELEASE_URL }}"
+          ls -lh /tmp/wwise-ios-libs.tar.gz
+          mkdir -p /tmp/wwise-libs
+          tar -xzf /tmp/wwise-ios-libs.tar.gz -C /tmp/wwise-libs
+          ls -lh /tmp/wwise-libs/lib/ | head -n 25
+          for f in libAkUnitySoundEngine.a libAkSoundEngine.a libAkMusicEngine.a libAkMemoryMgr.a libAkStreamMgr.a libAkSpatialAudio.a libAkVorbisDecoder.a libAkOpusDecoder.a; do
+            [ -f "/tmp/wwise-libs/lib/$f" ] || { echo "::error::missing $f"; exit 1; }
+          done
+          # arm64 sanity check
+          file /tmp/wwise-libs/lib/libAkSoundEngine.a | grep -q ar || { echo "::error::libAkSoundEngine.a not an ar archive"; exit 1; }
+
+          echo "== Compiling native plugins (fsni_darwin + stubs_ios + wwise_ios_shim + ro3_tex BCn/Crunch decoder) into libPlugins.a =="
           ISYSROOT=$(xcrun --sdk iphoneos --show-sdk-path)
           mkdir -p native-build
           clang -c -arch arm64 -isysroot "$ISYSROOT" -miphoneos-version-min=14.0 -O3 -fPIC \
             unity-template/Assets/Plugins/iOS/fsni_darwin.c \
-            unity-template/Assets/Plugins/iOS/stubs_ios.c
+            unity-template/Assets/Plugins/iOS/stubs_ios.c \
+            native/audio/wwise_ios_shim.c
           clang++ -c -arch arm64 -isysroot "$ISYSROOT" -miphoneos-version-min=14.0 -O3 -fPIC \
             -std=c++14 -fno-strict-aliasing -Inative/tex \
             native/tex/ro3_tex.cpp \
@@ -140,20 +161,29 @@ jobs:
           ar rcs xcode/Libraries/libPlugins.a native-build/*.o
           echo "Created xcode/Libraries/libPlugins.a"
 
-          echo "== Patching UnityFramework other linker flags to link libPlugins.a, libxlua.a, sqlite3, c++ =="
-          python3 - << 'PYEOF'
+          echo "== Patching UnityFramework other linker flags to link libPlugins.a, libxlua.a, sqlite3, c++ + Wwise static libs =="
+          cp /tmp/wwise-libs/lib/*.a xcode/Libraries/
+          WWISE_FLAGS='-lPlugins",\n\t\t\t\t\t"-lxlua",\n\t\t\t\t\t"-lsqlite3",\n\t\t\t\t\t"-lc++'
+          for a in AkSoundEngine AkMusicEngine AkMemoryMgr AkStreamMgr AkSpatialAudio AkVorbisDecoder AkOpusDecoder AkUnitySoundEngine AkCompressorFX AkDelayFX AkExpanderFX AkGainFX AkMatrixReverbFX AkMeterFX AkParametricEQFX AkPeakLimiterFX AkRoomVerbFX AkStereoDelayFX AkTremoloFX; do
+            WWISE_FLAGS="$WWISE_FLAGS\",\n\t\t\t\t\t\"-force_load\",\n\t\t\t\t\t\"\$(SRCROOT)/Libraries/lib$a.a"
+          done
+          WWISE_FLAGS="$WWISE_FLAGS\",\n\t\t\t\t\t\"-framework AudioToolbox\",\n\t\t\t\t\t\"-framework AVFoundation\",\n\t\t\t\t\t\"-framework CoreFoundation\",\n\t\t\t\t\t\"-framework CoreMedia\",\n\t\t\t\t\t\"-framework Metal\",\n\t\t\t\t\t\"-framework MetalKit\",\n\t\t\t\t\t\"-framework MetalPerformanceShaders"
+          python3 - "$WWISE_FLAGS" << 'PYEOF'
+          import sys
+          flags = sys.argv[1]
           path = 'xcode/Unity-iPhone.xcodeproj/project.pbxproj'
           with open(path, 'r', encoding='utf-8') as f:
               content = f.read()
           target = '"$(OTHER_LDFLAGS_FRAMEWORK)",'
-          replacement = '"$(OTHER_LDFLAGS_FRAMEWORK)",\n\t\t\t\t\t"-lPlugins",\n\t\t\t\t\t"-lxlua",\n\t\t\t\t\t"-lsqlite3",\n\t\t\t\t\t"-lc++",'
+          replacement = '"$(OTHER_LDFLAGS_FRAMEWORK)",\n\t\t\t\t\t"' + flags + '",'
           if target in content:
               content = content.replace(target, replacement)
               with open(path, 'w', encoding='utf-8') as f:
                   f.write(content)
-              print("Successfully injected -lPlugins, -lxlua, -lsqlite3, -lc++ into UnityFramework OTHER_LDFLAGS")
+              print("Successfully injected link flags (Plugins/xlua/sqlite3/c++ + 19 Wwise libs force-loaded + frameworks) into UnityFramework OTHER_LDFLAGS")
           else:
               print("WARNING: target not found in project.pbxproj")
+              sys.exit(1)
           PYEOF
 
           cd xcode
