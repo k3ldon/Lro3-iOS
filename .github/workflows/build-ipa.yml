@@ -162,13 +162,12 @@ jobs:
           echo "Created xcode/Libraries/libPlugins.a"
 
           echo "== Patching UnityFramework other linker flags to link libPlugins.a, libxlua.a, sqlite3, c++ + Wwise static libs =="
-          cp /tmp/wwise-libs/lib/*.a xcode/Libraries/
+          cp /tmp/wwise-libs/lib/libAkUnitySoundEngine.a xcode/Libraries/
           python3 - << 'PYEOF'
           import sys
-          libs = ['AkSoundEngine', 'AkMusicEngine', 'AkMemoryMgr', 'AkStreamMgr', 'AkSpatialAudio',
-                  'AkVorbisDecoder', 'AkOpusDecoder', 'AkUnitySoundEngine', 'AkCompressorFX', 'AkDelayFX',
-                  'AkExpanderFX', 'AkGainFX', 'AkMatrixReverbFX', 'AkMeterFX', 'AkParametricEQFX',
-                  'AkPeakLimiterFX', 'AkRoomVerbFX', 'AkStereoDelayFX', 'AkTremoloFX']
+          # libAkUnitySoundEngine.a (integration) already statically contains the SDK core,
+          # spatial audio, decoders and FX - force-loading any other Wwise .a duplicates 8k symbols.
+          libs = ['AkUnitySoundEngine']
           fw = ['AudioToolbox', 'AVFoundation', 'CoreFoundation', 'CoreMedia', 'Metal', 'MetalKit', 'MetalPerformanceShaders']
           flags = ['-lPlugins', '-lxlua', '-lsqlite3', '-lc++']
           for l in libs:
@@ -183,7 +182,7 @@ jobs:
               content = content.replace(target, replacement)
               with open(path, 'w', encoding='utf-8') as f:
                   f.write(content)
-              print("Successfully injected link flags (%d entries: Plugins/xlua/sqlite3/c++ + 19 Wwise libs force-loaded + frameworks)" % len(flags))
+              print("Successfully injected link flags (Plugins/xlua/sqlite3/c++ + libAkUnitySoundEngine.a force-loaded + frameworks)" )
           else:
               print("WARNING: target not found in project.pbxproj")
               sys.exit(1)
