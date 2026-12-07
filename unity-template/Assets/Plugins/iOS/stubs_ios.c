@@ -10,12 +10,8 @@ EXPORT void* _ro3_stub_zero(void) { return NULL; }
 EXPORT int32_t sqlite3_enable_load_extension(void* db, int32_t onoff) { (void)db; (void)onoff; return 0; }
 EXPORT int32_t sqlite3_win32_set_directory(int32_t type, void* zValue) { (void)type; (void)zValue; return 0; }
 
-// Wwise audio stubs (silent fallback on iOS until Wwise iOS SDK is bundled)
-EXPORT int32_t AkSoundEngine_Init(void* settings) { (void)settings; return 1; }
-EXPORT int32_t AkSoundEngine_Term(void) { return 1; }
-EXPORT uint32_t AkSoundEngine_PostEvent(const char* name, uint64_t gameObj) { (void)name; (void)gameObj; return 0; }
-EXPORT int32_t AkSoundEngine_RegisterGameObj(uint64_t gameObj) { (void)gameObj; return 1; }
-EXPORT int32_t AkSoundEngine_UnregisterGameObj(uint64_t gameObj) { (void)gameObj; return 1; }
+// Wwise: real engine now linked from official iOS static libs
+// (see build-ipa.yml: libAkUnitySoundEngine.a + wwise_ios_shim.c gap-fills).
 
 // Tencent / SDK stubs
 EXPORT int32_t ImsdkInit(void* config) { (void)config; return 0; }

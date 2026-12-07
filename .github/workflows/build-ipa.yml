@@ -1,8 +1,8 @@
 name: Compile iOS IPA (Xcode)
 
 env:
-  APP_VERSION: '1.0.75'
-  BUILD_NUMBER: '75'
+  APP_VERSION: '1.0.76'
+  BUILD_NUMBER: '76'
 
 permissions:
   contents: write
@@ -138,7 +138,7 @@ jobs:
           mkdir -p /tmp/wwise-libs
           tar -xzf /tmp/wwise-ios-libs.tar.gz -C /tmp/wwise-libs
           ls -lh /tmp/wwise-libs/lib/ | head -n 25
-          for f in libAkUnitySoundEngine.a libAkSoundEngine.a libAkMusicEngine.a libAkMemoryMgr.a libAkStreamMgr.a libAkSpatialAudio.a libAkVorbisDecoder.a libAkOpusDecoder.a; do
+          for f in libAkUnitySoundEngine.a libAkVorbisDecoder.a libAkOpusDecoder.a libAkMemoryMgr.a libAkStreamMgr.a libAkSpatialAudio.a; do
             [ -f "/tmp/wwise-libs/lib/$f" ] || { echo "::error::missing $f"; exit 1; }
           done
           # arm64 sanity check
