@@ -120,8 +120,19 @@ EXPORT uint32_t CSharp_kRayPoolBlockAllocItemCount_get(void) { return 64; }
 EXPORT uint32_t CSharp_kDiffractionMaxEdges_get(void) { return 18; }
 EXPORT uint32_t CSharp_kDiffractionMaxPaths_get(void) { return 18; }
 EXPORT uint32_t CSharp_kPortalToPortalDiffractionMaxPaths_get(void) { return 18; }
+// AkInitializationSettings lost its musicSettings member in 2025.1, but the
+// game's 2024.1 SWIG wrappers still call musicSettings_get and dereference the
+// result (AkCommonUserSettings.CopyTo(AkMusicSettings)). Returning NULL made the
+// C# wrapper return null and threw an NRE before Init was ever called. Return a
+// stable allocated block instead; Init ignores it since the real struct has no
+// such member.
+EXPORT void* CSharp_AkInitializationSettings_musicSettings_get(void* self) {
+    (void)self;
+    static void* music = NULL;
+    if (music == NULL) music = calloc(1, 256);
+    return music;
+}
 EXPORT void CSharp_AkInitializationSettings_musicSettings_set(void* self, void* val) { (void)self; (void)val; }
-EXPORT void* CSharp_AkInitializationSettings_musicSettings_get(void* self) { (void)self; return NULL; }
 EXPORT void* CSharp_GetDefaultMusicSettings(void) { return calloc(1, 256); }
 EXPORT float CSharp_AkMusicSettings_fStreamingLookAheadRatio_get(void* self) { (void)self; return 0.5f; }
 EXPORT void CSharp_AkMusicSettings_fStreamingLookAheadRatio_set(void* self, float val) { (void)self; (void)val; }
