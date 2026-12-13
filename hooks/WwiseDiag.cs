@@ -95,6 +95,38 @@ public static class WwiseDiag
         catch { }
     }
 
+    // Called (woven) at the top of AkCommonUserSettings.CopyTo(AkInitSettings):
+    // the game's settings asset has no iOS entry, so the fallback instance has
+    // m_MainOutputSettings == null and the original CopyTo NREs before Init runs.
+    public static void EnsureMainOutput(object userSettings)
+    {
+        try
+        {
+            if (userSettings == null) return;
+            var f = userSettings.GetType().GetField("m_MainOutputSettings",
+                BindingFlags.Public | BindingFlags.Instance);
+            if (f != null && f.GetValue(userSettings) == null)
+            {
+                var outType = f.FieldType;
+                f.SetValue(userSettings, Activator.CreateInstance(outType));
+                // ChannelConfig nested field is also an uninitialized class instance
+                var cc = outType.GetField("m_ChannelConfig",
+                    BindingFlags.Public | BindingFlags.Instance);
+                if (cc != null)
+                {
+                    var inst = f.GetValue(userSettings);
+                    var ccVal = cc.GetValue(inst);
+                    if (ccVal == null) cc.SetValue(inst, Activator.CreateInstance(cc.FieldType));
+                }
+                Write("[Ro3Ios.Wwise] m_MainOutputSettings was null: initialized defaults");
+            }
+        }
+        catch (Exception e)
+        {
+            Write($"[Ro3Ios.Wwise] EnsureMainOutput failed: {e.Message}");
+        }
+    }
+
     private static string TryStaticProp(string typeName, string prop)
     {
         try

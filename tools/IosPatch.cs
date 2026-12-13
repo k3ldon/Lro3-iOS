@@ -47,6 +47,7 @@ var videoBridgeType = hooks.MainModule.GetType("Ro3Ios.Hooks.VideoBridge");
 var videoBridgeMethods = videoBridgeType.Methods.Where(m => m.IsPublic && m.IsStatic).ToDictionary(m => m.Name);
 var wwiseDump = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "Dump");
 var wwiseBankResult = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "DumpBankResult");
+var wwiseEnsureMainOut = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "EnsureMainOutput");
 
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(managed);
@@ -84,6 +85,13 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
             if (method.HasPInvokeInfo)
             {
                 string modName = method.PInvokeInfo.Module.Name;
+                if (method.PInvokeInfo.EntryPoint != null && method.PInvokeInfo.EntryPoint.StartsWith("?"))
+                {
+                    // MSVC-mangled C++ entry points (e.g. HappyEngine.WwisePerformance.Runtime) do not exist in Clang/ARM64.
+                    StubReturningDefault(method);
+                    windowsCalls++;
+                    continue;
+                }
                 if (iosStaticLibs.IsMatch(modName))
                 {
                     internalMod ??= GetOrAddModuleReference(asm.MainModule, "__Internal");
@@ -398,6 +406,16 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
             // AD_WwiseManager.ClearWaitLoadEvents no longer needs the stub patch:
             // Wwise is linked for real on iOS (official SDK static libs) and Init.bnk loads normally.
 
+            if (type.FullName == "AkCommonUserSettings" && method.Name == "CopyTo" && method.HasBody
+                && method.Parameters.Count == 1 && method.Parameters[0].ParameterType.Name == "AkInitSettings")
+            {
+                var il = method.Body.GetILProcessor();
+                var first = method.Body.Instructions[0];
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
+                il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(wwiseEnsureMainOut)));
+                platformChecks++;
+            }
+
             if (type.FullName == "AD_WwiseManager" && method.HasBody)
             {
                 // Audio diagnostics: dump every search path + bank file presence on device,
@@ -410,13 +428,13 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                     il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(wwiseDump)));
                     platformChecks++;
                 }
-                else if (method.Name == "<StartLoadBank>b__86_0" && method.Parameters.Count == 1
-                         && method.Parameters[0].ParameterType.FullName == "System.UInt32")
+                else if (method.Name == "<StartLoadBank>b__86_0" && method.Parameters.Count == 4
+                         && method.Parameters[2].ParameterType.Name == "AKRESULT")
                 {
                     var il = method.Body.GetILProcessor();
                     var first = method.Body.Instructions[0];
-                    il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
-                    il.InsertBefore(first, il.Create(OpCodes.Box, asm.MainModule.TypeSystem.UInt32));
+                    il.InsertBefore(first, il.Create(OpCodes.Ldarg_3));
+                    il.InsertBefore(first, il.Create(OpCodes.Box, method.Parameters[2].ParameterType));
                     il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(wwiseBankResult)));
                     platformChecks++;
                 }
