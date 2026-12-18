@@ -48,6 +48,7 @@ var videoBridgeMethods = videoBridgeType.Methods.Where(m => m.IsPublic && m.IsSt
 var wwiseDump = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "Dump");
 var wwiseBankResult = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "DumpBankResult");
 var wwiseEnsureMainOut = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "EnsureMainOutput");
+var wwiseMapCallbackType = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "MapCallbackType");
 
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(managed);
@@ -414,6 +415,21 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
                 il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(wwiseEnsureMainOut)));
                 platformChecks++;
+            }
+
+            if (type.FullName == "AkCallbackManager" && method.Name == "PostCallbacks" && method.HasBody)
+            {
+                // Wwise 2025.1 native AkCallbackSerializer sets eCategory (2/3/4/5) + eType=0 for
+                // Monitoring/Bank/Interruption/SourceChange; bridge back to 2024.1 AkCallbackType.
+                foreach (var ins in method.Body.Instructions)
+                {
+                    if (ins.OpCode == OpCodes.Call && ins.Operand is MethodReference mr
+                        && mr.Name == "CSharp_AkSerializedCallbackHeader_eType_get")
+                    {
+                        ins.Operand = asm.MainModule.ImportReference(wwiseMapCallbackType);
+                        platformChecks++;
+                    }
+                }
             }
 
             if (type.FullName == "AD_WwiseManager" && method.HasBody)

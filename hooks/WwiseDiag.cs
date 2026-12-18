@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine;
 
@@ -85,14 +86,43 @@ public static class WwiseDiag
         }
     }
 
+    private static int _bankLogCount;
+
     public static void DumpBankResult(object result)
     {
         try
         {
-            if (!Dumped.Add("bankLoadResult")) return;
-            Write($"[Ro3Ios.Wwise] first LoadBank result: {result} (0/1 = AK_Success)");
+            string s = result?.ToString() ?? "<null>";
+            bool isOk = s == "AK_Success" || s == "AK_BankAlreadyLoaded";
+            if (isOk && _bankLogCount >= 5) return;
+            if (_bankLogCount >= 20) return;
+            _bankLogCount++;
+            Write($"[Ro3Ios.Wwise] LoadBank#{_bankLogCount} result: {s} (AK_Success=1)");
         }
         catch { }
+    }
+
+    // Wwise 2025.1 split AkSerializedCallbackHeader into (eCategory @ 0x10, eType @ 0x14),
+    // where Bank/Monitoring/AudioInterruption/AudioSourceChange set eCategory = 2/3/4/5
+    // and eType = 0. The game's 2024.1 AkCallbackManager.PostCallbacks expects the
+    // legacy combined AkCallbackType values from eType_get.
+    [DllImport("__Internal")]
+    private static extern uint CSharp_AkSerializedCallbackHeader_eCategory_get(IntPtr header);
+
+    [DllImport("__Internal")]
+    private static extern uint CSharp_AkSerializedCallbackHeader_eType_get(IntPtr header);
+
+    public static uint MapCallbackType(IntPtr header)
+    {
+        if (header == IntPtr.Zero) return 0u;
+        return CSharp_AkSerializedCallbackHeader_eCategory_get(header) switch
+        {
+            2 => 536870912u,  // AkCallbackType.AK_Monitoring
+            3 => 1073741824u, // AkCallbackType.AK_Bank
+            4 => 570425344u,  // AkCallbackType.AK_AudioInterruption
+            5 => 587202560u,  // AkCallbackType.AK_AudioSourceChange
+            _ => CSharp_AkSerializedCallbackHeader_eType_get(header),
+        };
     }
 
     // Called (woven) at the top of AkCommonUserSettings.CopyTo(AkInitSettings):
