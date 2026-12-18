@@ -2,6 +2,7 @@
   <assembly fullname="Ro3Ios.Shell" preserve="all"/>
   <assembly fullname="Ro3Ios.Hooks" preserve="all"/>
   <assembly fullname="ZstdSharp" preserve="all"/>
+  <assembly fullname="System.Runtime.CompilerServices.Unsafe" preserve="all"/>
   <assembly fullname="Assembly-CSharp" preserve="all"/>
   <assembly fullname="Cinemachine" preserve="all"/>
   <assembly fullname="Happyengine.Base.Runtime" preserve="all"/>
