@@ -41,30 +41,30 @@ namespace Ro3Ios.Updater
 
         public async Task<byte[]> GetChunkAsync(ChunkRef chunk, CancellationToken ct)
         {
-            byte[] data = await GetOkAsync(PathRules.ChunkRelative(chunk.Hash), ct).ConfigureAwait(false);
+            byte[] data = await GetOkAsync(PathRules.ChunkRelative(chunk.Hash), ct, trace: false).ConfigureAwait(false);
             if (data.Length != chunk.StoredSize) throw new IOException($"chunk {chunk.Hash.Substring(0, 12)}: {data.Length} bytes, expected {chunk.StoredSize}");
             return data;
         }
 
-        async Task<byte[]> GetOkAsync(string relative, CancellationToken ct)
+        async Task<byte[]> GetOkAsync(string relative, CancellationToken ct, bool trace = true)
         {
-            var (status, body) = await GetAsync(Resolve(relative), ct).ConfigureAwait(false);
+            var (status, body) = await GetAsync(Resolve(relative), ct, trace).ConfigureAwait(false);
             if (status != 200) throw new IOException($"{relative}: HTTP {status}");
             return body;
         }
 
-        async Task<(int, byte[])> GetAsync(Uri uri, CancellationToken ct)
+        async Task<(int, byte[])> GetAsync(Uri uri, CancellationToken ct, bool trace = true)
         {
-            UpdateScreen.Trace("http GET " + uri.AbsoluteUri);
+            if (trace) UpdateScreen.Trace("http GET " + uri.AbsoluteUri);
             try
             {
                 var (status, body) = await UnityHttpDispatcher.GetAsync(uri, ct).ConfigureAwait(false);
-                UpdateScreen.Trace("http <- " + status + " (" + body.Length + " B)");
+                if (trace) UpdateScreen.Trace("http <- " + status + " (" + body.Length + " B)");
                 return (status, body);
             }
             catch (Exception e)
             {
-                UpdateScreen.Trace("http ERROR " + e.GetType().Name + ": " + e.Message);
+                if (trace) UpdateScreen.Trace("http ERROR " + e.GetType().Name + ": " + e.Message);
                 throw;
             }
         }

@@ -41,7 +41,9 @@ namespace Ro3Ios.Updater
             lock (_traceLock) { return string.Join("\n", _traceLines); }
         }
         string _repoUrl, _channelName, _publicKey, _root, _appVersion;
-        bool _offlinePlayable, _wifi;
+        bool _offlinePlayable, _wifi, _downloadConfirmed;
+        volatile bool _paused, _offline, _transientError;
+        volatile string _statusNote = "Descargando contenido desde la red de parches…";
         Installer _installer;
         Repository _repo;
         Plan _plan;
@@ -56,7 +58,7 @@ namespace Ro3Ios.Updater
         Thread _notifier;
 
         Texture2D _bg, _barBack, _barFill, _button;
-        GUIStyle _title, _text, _small, _trace, _buttonStyle;
+        GUIStyle _title, _text, _small, _trace, _buttonStyle, _footerStyle;
 
         void Start()
         {
@@ -81,8 +83,14 @@ namespace Ro3Ios.Updater
 
             Debug.Log($"[Ro3Ios] updater: repo={_repoUrl} channel={_channelName}, app={_appVersion}");
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            UnityHttpDispatcher.SetPaused(false);
+            _offline = Application.internetReachability == NetworkReachability.NotReachable;
             _repo = new Repository(new Uri(_repoUrl));
-            _installer = new Installer(_root, _repo) { Log = m => Debug.Log("[Ro3Ios] updater: " + m) };
+            _installer = new Installer(_root, _repo)
+            {
+                Log = m => Debug.Log("[Ro3Ios] updater: " + m),
+                IsPaused = () => _paused || _offline
+            };
             _verifyAll = File.Exists(Path.Combine(_root, "patch-verify"));
             if (_verifyAll) File.Delete(Path.Combine(_root, "patch-verify"));
 
@@ -101,13 +109,23 @@ namespace Ro3Ios.Updater
             catch (IOException) { return null; }
         }
 
-        void Begin()
+        void Begin(bool autoRetry = false)
         {
-            _view = View.Checking;
-            _message = "Buscando actualizaciones…";
+            _transientError = false;
+            if (!autoRetry)
+            {
+                _view = View.Checking;
+                _message = "Buscando actualizaciones…";
+            }
+            else
+            {
+                _view = View.Working;
+                _statusNote = "Reanudando descarga…";
+            }
             Trace("begin: repo=" + _repoUrl + " channel=" + _channelName);
             _offlinePlayable = _installer.IsComplete();
             _wifi = Application.internetReachability == NetworkReachability.ReachableViaLocalAreaNetwork;
+            _offline = Application.internetReachability == NetworkReachability.NotReachable;
             Trace("local state: complete=" + _installer.IsComplete() + " wifi=" + _wifi);
             _free = MobilePlatform.FreeSpace(_root);
             _installer.FreeSpace = _ => _free;
@@ -116,83 +134,156 @@ namespace Ro3Ios.Updater
             Task.Run(() => RunAsync(verifyAll));
         }
 
+        static bool IsTransientNetworkError(Exception e)
+        {
+            if (e is System.IO.IOException || e is System.Net.Http.HttpRequestException || e is TaskCanceledException) return true;
+            if (e is UpdateException && e.InnerException != null) return IsTransientNetworkError(e.InnerException);
+            return false;
+        }
+
         async Task RunAsync(bool verifyAll)
         {
             Trace("run: requesting channel");
-            try
+            int recoveryAttempt = 0;
+            while (true)
             {
+                bool madeProgress = false;
                 try
                 {
-                    _channel = await _repo.GetChannelAsync(_channelName, _cts.Token);
-                    Trace("channel ok: " + _channel.Version);
-                }
-                catch (Exception e) when (!(e is UpdateException))
-                {
-                    Debug.LogWarning("[Ro3Ios] updater: channel: " + e);
-                    Trace("channel FAILED: " + e.GetType().Name + ": " + e.Message);
-                    Fail("No se pudo conectar con el servidor de actualizaciones. Revisa tu conexión a Internet.");
-                    return;
-                }
+                    while (_paused || _offline)
+                    {
+                        _cts.Token.ThrowIfCancellationRequested();
+                        await Task.Delay(1000, _cts.Token);
+                    }
 
-                if (!string.IsNullOrEmpty(_publicKey) && !_channel.VerifySignature(_publicKey))
-                {
-                    _offlinePlayable = false;
-                    Fail("La actualización recibida no tiene una firma digital válida.");
-                    return;
-                }
+                    try
+                    {
+                        _channel = await _repo.GetChannelAsync(_channelName, _cts.Token);
+                        Trace("channel ok: " + _channel.Version);
+                    }
+                    catch (Exception e) when (!(e is UpdateException))
+                    {
+                        Debug.LogWarning("[Ro3Ios] updater: channel: " + e);
+                        Trace("channel FAILED: " + e.GetType().Name + ": " + e.Message);
+                        if (_downloadConfirmed && recoveryAttempt < 12) throw;
+                        Fail("No se pudo conectar con el servidor de actualizaciones. Revisa tu conexión a Internet.", transient: true);
+                        return;
+                    }
 
-                if (verifyAll || !_installer.IsComplete(_channel))
-                {
-                    Trace("iscomplete=false, going to plan");
-                }
-                else
-                {
-                    Trace("iscomplete=true, ready to play");
+                    if (!string.IsNullOrEmpty(_publicKey) && !_channel.VerifySignature(_publicKey))
+                    {
+                        _offlinePlayable = false;
+                        Fail("La actualización recibida no tiene una firma digital válida.");
+                        return;
+                    }
+
+                    if (verifyAll || !_installer.IsComplete(_channel))
+                    {
+                        Trace("iscomplete=false, going to plan");
+                    }
+                    else
+                    {
+                        Trace("iscomplete=true, ready to play");
+                        _view = View.Done;
+                        return;
+                    }
+
+                    _message = "Comprobando archivos del juego…";
+                    Trace("preparing plan (manifest " + _channel.Manifest + ")");
+                    _plan = await _installer.PrepareAsync(_channel, verifyAll, _cts.Token);
+                    verifyAll = false;
+                    Trace("plan ready: " + _plan.Install.Count + " files, " + _plan.DownloadBytes + " bytes");
+                    if (_plan.Install.Count == 0 && _plan.DownloadBytes == 0 && _plan.Delete.Count == 0)
+                    {
+                        _view = View.Done;
+                        return;
+                    }
+
+                    if (!_downloadConfirmed && _plan.DownloadBytes > 0 && (!_wifi || _plan.DownloadBytes > (500L << 20)))
+                    {
+                        _confirm = new TaskCompletionSource<bool>();
+                        _view = View.Confirm;
+                        if (!await _confirm.Task) return;
+                    }
+                    _downloadConfirmed = true;
+
+                    _view = View.Working;
+                    _statusNote = "Descargando contenido desde la red de parches…";
+                    Trace("applying plan");
+                    await _installer.ApplyAsync(_plan, _cts.Token);
+                    Trace("apply done");
                     _view = View.Done;
                     return;
                 }
-
-                _message = "Comprobando archivos del juego…";
-                Trace("preparing plan (manifest " + _channel.Manifest + ")");
-                _plan = await _installer.PrepareAsync(_channel, verifyAll, _cts.Token);
-                Trace("plan ready: " + _plan.Install.Count + " files, " + _plan.DownloadBytes + " bytes");
-                if (_plan.Install.Count == 0 && _plan.DownloadBytes == 0 && _plan.Delete.Count == 0)
+                catch (OperationCanceledException) when (_cts.IsCancellationRequested)
                 {
-                    _view = View.Done;
                     return;
                 }
-
-                if (_plan.DownloadBytes > 0 && (!_wifi || _plan.DownloadBytes > (500L << 20)))
+                catch (Exception e) when (IsTransientNetworkError(e))
                 {
-                    _confirm = new TaskCompletionSource<bool>();
-                    _view = View.Confirm;
-                    if (!await _confirm.Task) return;
+                    madeProgress = _installer.Status.Stage == Stage.Downloading && Interlocked.Read(ref _installer.Status.Done) > 0;
+                    if (madeProgress) recoveryAttempt = 0;
+                    recoveryAttempt++;
+                    Debug.LogWarning($"[Ro3Ios] updater transient failure ({recoveryAttempt}/12): {e.Message}");
+                    if (recoveryAttempt > 12)
+                    {
+                        Fail(e is UpdateException ? e.Message : "La descarga se interrumpió por problemas de red. Toca Reintentar.", transient: true);
+                        return;
+                    }
+                    _view = View.Working;
+                    _statusNote = $"Reconectando tras corte de red (intento {recoveryAttempt}/12)…";
+                    int delayMs = Math.Min(20000, 3000 * recoveryAttempt);
+                    try
+                    {
+                        await Task.Delay(delayMs, _cts.Token);
+                        while (_paused || _offline)
+                        {
+                            _cts.Token.ThrowIfCancellationRequested();
+                            await Task.Delay(1000, _cts.Token);
+                        }
+                    }
+                    catch (OperationCanceledException) { return; }
                 }
-
-                _view = View.Working;
-                Trace("applying plan");
-                await _installer.ApplyAsync(_plan, _cts.Token);
-                Trace("apply done");
-                _view = View.Done;
-            }
-            catch (OperationCanceledException) { }
-            catch (UpdateException e) { Fail(e.Message); }
-            catch (Exception e)
-            {
-                Debug.LogError("[Ro3Ios] updater error: " + e);
-                Trace("run FAILED: " + e.GetType().Name + ": " + e.Message);
-                Fail("La actualización falló: " + e.Message);
+                catch (UpdateException e)
+                {
+                    Fail(e.Message);
+                    return;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError("[Ro3Ios] updater error: " + e);
+                    Trace("run FAILED: " + e.GetType().Name + ": " + e.Message);
+                    Fail("La actualización falló: " + e.Message);
+                    return;
+                }
             }
         }
 
-        void Fail(string message)
+        void Fail(string message, bool transient = false)
         {
+            _transientError = transient;
             _error = message;
             _view = View.Error;
         }
 
+        void OnApplicationPause(bool paused)
+        {
+            _paused = paused;
+            UnityHttpDispatcher.SetPaused(paused);
+            if (!paused)
+            {
+                Screen.sleepTimeout = SleepTimeout.NeverSleep;
+                _offline = Application.internetReachability == NetworkReachability.NotReachable;
+                if (_view == View.Error && _transientError && !_offline)
+                {
+                    Begin(autoRetry: true);
+                }
+            }
+        }
+
         void Update()
         {
+            _offline = Application.internetReachability == NetworkReachability.NotReachable;
             UnityHttpDispatcher.ProcessQueue(this);
             if (_installer == null) return;
             if (_offlinePlayable) { Trace("auto-start: data complete"); _view = View.Done; }
@@ -315,6 +406,7 @@ namespace Ro3Ios.Updater
             _buttonStyle.active.background = _barFill;
             _buttonStyle.hover.background = _button;
             _buttonStyle.normal.textColor = _buttonStyle.hover.textColor = _buttonStyle.active.textColor = new Color32(30, 24, 12, 255);
+            _footerStyle = new GUIStyle(_small) { alignment = TextAnchor.MiddleRight };
         }
 
         void OnGUI()
@@ -350,7 +442,7 @@ namespace Ro3Ios.Updater
                 case View.Working:
                     Line(ref y, x, w, scale, $"Descargando archivos: {Interlocked.Read(ref _installer.Status.FilesDone)} de {Interlocked.Read(ref _installer.Status.FilesTotal)}", _text);
                     Progress(ref y, x, w, scale);
-                    Line(ref y, x, w, scale, "Descargando contenido desde la red de parches…", _small);
+                    Line(ref y, x, w, scale, _statusNote, _small);
                     break;
                 case View.Error:
                     Line(ref y, x, w, scale, _error, _text);
@@ -359,7 +451,7 @@ namespace Ro3Ios.Updater
                     break;
             }
 
-            GUI.Label(new Rect(0, Screen.height - 36 * scale, Screen.width - 16 * scale, 30 * scale), "v" + _appVersion + (_channel != null ? " · " + _channel.Version : ""), new GUIStyle(_small) { alignment = TextAnchor.MiddleRight });
+            GUI.Label(new Rect(0, Screen.height - 36 * scale, Screen.width - 16 * scale, 30 * scale), "v" + _appVersion + (_channel != null ? " · " + _channel.Version : ""), _footerStyle);
         }
 
         void Line(ref float y, float x, float w, float scale, string text, GUIStyle style)

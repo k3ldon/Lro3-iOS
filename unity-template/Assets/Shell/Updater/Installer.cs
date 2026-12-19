@@ -62,15 +62,17 @@ namespace Ro3Ios.Updater
         LocalState _state;
 
         public readonly Status Status = new Status();
-        /// <summary>Files assembled at once; each keeps <see cref="ChunksAhead"/> chunk downloads going. Most files are a
-        /// single small chunk (13k Lua files of a few KB), so the request latency (~200 ms to the CDN) sets the pace.</summary>
-        public int FileWorkers = 32;
-        public int ChunksAhead = 3;
+        /// <summary>Keep concurrency bounded on iOS so NSURLSession queues do not starve, large files commit
+        /// quickly to the journal, and memory stays well below Jetsam limits.</summary>
+        public int FileWorkers = 4;
+        public int ChunksAhead = 2;
+        public int MaxChunkAttempts = 24;
         /// <summary>Free bytes of the data folder's volume (StatFs on Android).</summary>
         public Func<string, long> FreeSpace = path => new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))).AvailableFreeSpace;
+        public Func<bool> IsPaused = () => false;
         public Action<string> Log = _ => { };
-        /// <summary>Wait before retry n of a chunk (n = 1..9).</summary>
-        public Func<int, int> RetryDelayMs = n => Math.Min(15000, 300 * n * n);
+        /// <summary>Wait before retry n of a chunk.</summary>
+        public Func<int, int> RetryDelayMs = n => Math.Min(15000, 500 * n * n);
 
         public Installer(string root, Repository repository)
         {
@@ -263,20 +265,33 @@ namespace Ro3Ios.Updater
             if (Directory.Exists(StagingDir)) Directory.Delete(StagingDir, true);
             // Big files first: they decide the total time, and the many small ones fill the gaps at the end.
             var order = plan.Install.OrderByDescending(f => f.Size).ToList();
-            using (var journal = LocalState.OpenJournal(StatePath))
+            using (var decompressors = new ThreadLocal<ZstdSharp.Decompressor>(() => new ZstdSharp.Decompressor(), trackAllValues: true))
             {
-                await ForEachAsync(order, FileWorkers, async (file, token) =>
+                try
                 {
-                    Status.Detail = file.Path;
-                    var installed = await InstallFileAsync(file, index, token).ConfigureAwait(false);
-                    lock (_stateLock)
+                    using (var journal = LocalState.OpenJournal(StatePath))
                     {
-                        _state.Files[file.Path] = installed;
-                        _files[file.Path] = installed;
-                        LocalState.WriteJournal(journal, file.Path, installed);
+                        await ForEachAsync(order, FileWorkers, async (file, token) =>
+                        {
+                            Status.Detail = file.Path;
+                            var installed = await InstallFileAsync(file, index, decompressors, token).ConfigureAwait(false);
+                            lock (_stateLock)
+                            {
+                                _state.Files[file.Path] = installed;
+                                _files[file.Path] = installed;
+                                LocalState.WriteJournal(journal, file.Path, installed);
+                            }
+                            Interlocked.Increment(ref Status.FilesDone);
+                        }, ct).ConfigureAwait(false);
                     }
-                    Interlocked.Increment(ref Status.FilesDone);
-                }, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    foreach (var d in decompressors.Values)
+                    {
+                        try { d.Dispose(); } catch { }
+                    }
+                }
             }
 
             foreach (string path in plan.Delete)
@@ -296,14 +311,14 @@ namespace Ro3Ios.Updater
             Log($"installed {plan.Manifest.Version}: {plan.Install.Count} files, {Interlocked.Read(ref Status.Done) >> 20} MB downloaded in {clock.Elapsed.TotalSeconds:F0} s");
         }
 
-        async Task<InstalledFile> InstallFileAsync(ManifestFile file, Dictionary<string, ChunkSource> index, CancellationToken ct)
+        async Task<InstalledFile> InstallFileAsync(ManifestFile file, Dictionary<string, ChunkSource> index, ThreadLocal<ZstdSharp.Decompressor> decompressors, CancellationToken ct)
         {
             string target = Local(file.Path);
             string stage = Path.Combine(StagingDir, file.Path.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(stage));
             using (var whole = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
             {
-                using (var output = new FileStream(stage, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+                using (var output = new FileStream(stage, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
                 {
                     // A window of chunk reads/downloads runs ahead of the writer, which keeps the file's order.
                     var pending = new Queue<Task<byte[]>>();
@@ -313,7 +328,7 @@ namespace Ro3Ios.Updater
                         while (next < file.Chunks.Count && pending.Count < ChunksAhead)
                         {
                             var chunk = file.Chunks[next++];
-                            pending.Enqueue(Task.Run(() => GetChunkAsync(chunk, index, ct), ct));
+                            pending.Enqueue(GetChunkAsync(chunk, index, decompressors, ct));
                         }
                         byte[] data = await pending.Dequeue().ConfigureAwait(false);
                         whole.AppendData(data);
@@ -331,14 +346,14 @@ namespace Ro3Ios.Updater
             return new InstalledFile { Size = info.Length, MtimeTicks = info.LastWriteTimeUtc.Ticks, Sha256 = file.Sha256 };
         }
 
-        async Task<byte[]> GetChunkAsync(ChunkRef chunk, Dictionary<string, ChunkSource> index, CancellationToken ct)
+        async Task<byte[]> GetChunkAsync(ChunkRef chunk, Dictionary<string, ChunkSource> index, ThreadLocal<ZstdSharp.Decompressor> decompressors, CancellationToken ct)
         {
             if (index.TryGetValue(chunk.Hash, out var source))
             {
                 // The source may have been replaced meanwhile: its bytes count only if they still hash right.
                 try
                 {
-                    using (var stream = new FileStream(source.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16))
+                    using (var stream = new FileStream(source.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, useAsync: true))
                     {
                         var data = new byte[chunk.Size];
                         stream.Position = source.Offset;
@@ -349,23 +364,46 @@ namespace Ro3Ios.Updater
                 }
                 catch (IOException) { }
             }
-            for (int attempt = 1; ; attempt++)
+            for (int attempt = 1; ; )
             {
+                while (IsPaused())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await Task.Delay(1000, ct).ConfigureAwait(false);
+                }
                 try
                 {
                     byte[] stored = await _repo.GetChunkAsync(chunk, ct).ConfigureAwait(false);
+                    var decompressor = decompressors.Value;
                     byte[] raw;
-                    using (var decompressor = new ZstdSharp.Decompressor()) raw = decompressor.Unwrap(stored).ToArray();
-                    if (raw.Length != chunk.Size || Hex.Sha256(raw, 0, raw.Length) != chunk.Hash) throw new InvalidDataException("chunk " + chunk.Hash.Substring(0, 12) + " corrupt");
+                    if (chunk.Size == 0)
+                    {
+                        var span = decompressor.Unwrap(stored);
+                        if (span.Length != 0) throw new InvalidDataException("chunk " + chunk.Hash.Substring(0, 12) + " corrupt");
+                        raw = Array.Empty<byte>();
+                    }
+                    else
+                    {
+                        raw = new byte[chunk.Size];
+                        int written = decompressor.Unwrap(stored, raw, 0);
+                        if (written != chunk.Size) throw new InvalidDataException("chunk " + chunk.Hash.Substring(0, 12) + " corrupt");
+                    }
+                    if (Hex.Sha256(raw, 0, raw.Length) != chunk.Hash) throw new InvalidDataException("chunk " + chunk.Hash.Substring(0, 12) + " corrupt");
                     Interlocked.Add(ref Status.Done, chunk.StoredSize);
                     return raw;
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested && (e is IOException || e is HttpRequestException || e is InvalidDataException
                                           || e is TaskCanceledException || e is ZstdSharp.ZstdException))
                 {
-                    if (attempt >= 10) throw new UpdateException("O download falhou. Verifique sua conexão e tente de novo.", e);
+                    if (IsPaused())
+                    {
+                        await Task.Delay(1000, ct).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (attempt >= MaxChunkAttempts) throw new UpdateException("O download falhou. Verifique sua conexão e tente de novo.", e);
                     Log($"chunk {chunk.Hash.Substring(0, 12)} retry {attempt}: {e.GetType().Name} {e.Message}");
                     await Task.Delay(RetryDelayMs(attempt), ct).ConfigureAwait(false);
+                    attempt++;
                 }
             }
         }
