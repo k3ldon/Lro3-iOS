@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 var managed = args[0];
 var hooksPath = args[1];
 
-var skip = new Regex(@"^(UnityEngine(\..+)?|Unity\..+|mscorlib|netstandard|System(\..+)?|Microsoft\..+|Ro3Ios\.Hooks)\.dll$");
+var skip = new Regex(@"^(UnityEngine(\.(?!UI\.dll$).+)?|Unity\.(?!TextMeshPro\.dll$).+|mscorlib|netstandard|System(\..+)?|Microsoft\..+|Ro3Ios\.Hooks)\.dll$");
 var noInit = new Regex(@"^(RecoveryLaunchGate|HL\.Windows\..+|DeNA\.Anjin\.Launcher)$");
 
 // AkUnitySoundEngine is linked for real on iOS (official Wwise SDK static libs),
@@ -592,6 +592,15 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 var first = method.Body.Instructions[0];
                 il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
                 il.InsertBefore(first, il.Create(OpCodes.Call, getAsset));
+                il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(fixLoaded)));
+                materials++;
+            }
+
+            if (type.Name == "AssetInfo" && method.Name == "SetAsset" && method.HasBody && method.Parameters.Count == 1)
+            {
+                var il = method.Body.GetILProcessor();
+                var first = method.Body.Instructions[0];
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg_1));
                 il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(fixLoaded)));
                 materials++;
             }

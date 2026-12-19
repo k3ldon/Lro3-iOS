@@ -20,7 +20,8 @@ namespace Ro3Ios.Shell
         private readonly Dictionary<int, Shader> _fine = new Dictionary<int, Shader>();
         private int _scans;
         private Shader _fallback, _fallback3D, _invisible;
-        private float _next;
+        private float _next, _nextCanvasScan;
+        private int _lastCanvasScanFrame = -1;
 
         private static readonly Type CameraData = Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
         private static readonly PropertyInfo RenderPost = CameraData?.GetProperty("renderPostProcessing");
@@ -67,6 +68,62 @@ namespace Ro3Ios.Shell
             }),
             ("UI/InGame/SkillIndicatorSimple", new[] { "UI/InGame/SkillIndicatorCircle" }),
             ("HappyEngine/UberFx/ParticleOpaque", new[] { "HappyEngine/UberFx/ParticleTransparent" }),
+            ("Hidden/UI Default (Soft Masked)", new[] { "Hidden/UI Default ETC1 (Soft Masked)" }),
+            ("TextMeshPro/Distance Field", new[]
+            {
+                "TextMeshPro/Distance Field SSD",
+                "TextMeshPro/Distance Field Overlay",
+                "TextMeshPro/Mobile/Distance Field",
+                "TextMeshPro/Mobile/Distance Field SSD",
+                "TextMeshPro/Mobile/Distance Field - Masking",
+                "Hidden/TMP/Internal/Editor/Distance Field SSD",
+            }),
+            ("Spine/SkeletonGraphic", new[]
+            {
+                "Spine/Skeleton",
+                "Spine/SkeletonGraphic Tint Black",
+                "Spine/Skeleton Tint",
+                "Spine/Skeleton Tint Black",
+                "Spine/Skeleton Fill",
+                "Spine/Special/Skeleton Grayscale",
+            }),
+            ("Spine/Blend Modes/Skeleton PMA Additive", new[]
+            {
+                "Spine/SkeletonGraphic Additive",
+                "Spine/SkeletonGraphic Screen",
+                "Spine/Blend Modes/Skeleton PMA Screen",
+                "Spine/Blend Modes/Skeleton PMA Multiply",
+            }),
+            ("UI Extensions/UIAdditive", new[]
+            {
+                "UI Extensions/Particles/Additive",
+                "UI Extensions/Particles/Additive (Soft)",
+            }),
+            ("UI/Default Ex", new[]
+            {
+                "UI Extensions/Particles/Alpha Blended",
+                "UI Extensions/Particles/Alpha Blended Premultiply",
+                "UI Extensions/Particles/Blend",
+                "UI/Lit/Transparent",
+                "UI/UIWheelHighlight",
+                "UI/ColorWheel",
+                "UI/ColorPickerAlpha",
+                "UI/Soft Mask/Custom Shader with Soft Mask support",
+            }),
+            ("UI Extensions/UIMultiply", new[]
+            {
+                "UI Extensions/Particles/Multiply",
+                "UI Extensions/Particles/Multiply (Double)",
+            }),
+            ("Happyengine/HUD/Sprite", new[]
+            {
+                "RO/Model/AlphaSpriteShader",
+                "RO/Model/ROModelSpriteShader",
+                "RO/Model/ROModelSpriteShaderAlpha",
+                "RO/Model/AlphaSpineFrameShader",
+                "RO/Model/ModelSpineFrameShader",
+                "RO/Text Shader",
+            }),
             ("Unlit/Texture", new[]
             {
                 "AVProVideo/Unlit/Opaque (texture+color+fog+stereo support)",
@@ -126,6 +183,7 @@ namespace Ro3Ios.Shell
             Ro3Ios.Hooks.Materials.FixPipelineAsset(GraphicsSettings.renderPipelineAsset);
             SceneManager.sceneLoaded += OnSceneLoaded;
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            Canvas.willRenderCanvases += OnWillRenderCanvases;
 
             Debug.Log($"[Ro3Ios.ShaderFixer] {_ours.Count} replacement shaders + {_pcOnly.Count} PC-only shader names loaded; Metal hooks installed");
         }
@@ -134,6 +192,19 @@ namespace Ro3Ios.Shell
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            Canvas.willRenderCanvases -= OnWillRenderCanvases;
+        }
+
+        private void OnWillRenderCanvases()
+        {
+            int f = Time.frameCount;
+            if (f == _lastCanvasScanFrame) return;
+            _lastCanvasScanFrame = f;
+            float now = Time.realtimeSinceStartup;
+            if (now < _nextCanvasScan) return;
+            _nextCanvasScan = now + 0.15f;
+            var materials = Resources.FindObjectsOfTypeAll<Material>();
+            foreach (var material in materials) Fix(material, late: true);
         }
 
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
@@ -229,6 +300,7 @@ namespace Ro3Ios.Shell
                 || name.StartsWith("Shader Graphs/") || name.StartsWith("GPUDrivenTerrain/") || name.StartsWith("GPUSkinning/")
                 || name.StartsWith("HappyEngine/") || name.StartsWith("Happyengine/") || name.StartsWith("Custom/")
                 || name.StartsWith("Spine/") || name.StartsWith("Soft Mask/") || name.StartsWith("TextMeshPro/")
+                || name.StartsWith("UI Extensions/") || name.StartsWith("GUI/")
                 || name.StartsWith("Universal Render Pipeline/Lit") || name.StartsWith("Universal Render Pipeline/Terrain/")
                 || name.StartsWith("Universal Render Pipeline/Nature/") || name.StartsWith("Universal Render Pipeline/2D/")
                 || name.StartsWith("Universal Render Pipeline/Autodesk Interactive/")
@@ -249,7 +321,11 @@ namespace Ro3Ios.Shell
 
         internal static bool IsFullScreen(string name) =>
             name != "Hidden/InternalErrorShader"
+            && name != "Hidden/UnlitTransparentColored"
             && !name.StartsWith("Hidden/VideoDecode")
+            && !name.StartsWith("Hidden/TMP/")
+            && !name.StartsWith("Hidden/TextCore/")
+            && !name.EndsWith("Error")
             && ((name.StartsWith("Hidden/") && !name.Contains("UI")) || name.StartsWith("PostFX/")
                 || (name.StartsWith("Universal Render Pipeline/") && !name.Contains("/Particles/") && !name.Contains("/Autodesk Interactive/"))
                 || name.StartsWith("Jaihk662/OSP/") || name.StartsWith("ROMeta/URP/"));
