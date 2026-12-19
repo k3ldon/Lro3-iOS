@@ -96,6 +96,8 @@ static UnityFramework* UnityFrameworkLoad(void) {
 - (void)e2eFail:(NSString *)reason;
 - (void)e2eSequenceStep:(NSInteger)step;
 - (void)e2eAllPass;
+- (void)refreshLanguageTo:(LauncherLang)lang;
+- (void)e2eRunAsync:(void (^)(void))block after:(NSTimeInterval)delay check:(NSString *)text stepName:(NSString *)stepName then:(void (^)(void))next;
 - (void)waitForCondition:(NSTimeInterval)timeout poll:(NSTimeInterval)poll condition:(BOOL (^)(void))condition onTimeout:(void (^)(void))onTimeout onComplete:(void (^)(void))onComplete;
 @end
 
@@ -503,20 +505,21 @@ static UnityFramework* UnityFrameworkLoad(void) {
             break;
         }
         case 3: {
-            // Language cycling ES -> EN -> PT -> ES
+            // Language cycling ES -> EN -> PT -> ES (sequentially chained so overloaded CI runners cannot overlap timers)
             __weak typeof(self) weakSelf = self;
             [self e2eRunAsync:^{
                 [weakSelf refreshLanguageTo:LauncherLangEN];
-            } after:0.2 check:@"PLAY / ENTER MIDGARD" stepName:@"lang-en"];
-            [self e2eRunAsync:^{
-                [weakSelf refreshLanguageTo:LauncherLangPT];
-            } after:1.2 check:@"JOGAR / ENTRAR EM MIDGARD" stepName:@"lang-pt"];
-            [self e2eRunAsync:^{
-                [weakSelf refreshLanguageTo:LauncherLangES];
-            } after:2.2 check:@"JUGAR / ENTRAR A MIDGARD" stepName:@"lang-es"];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [self e2eSequenceStep:4];
-            });
+            } after:0.2 check:@"PLAY / ENTER MIDGARD" stepName:@"lang-en" then:^{
+                [weakSelf e2eRunAsync:^{
+                    [weakSelf refreshLanguageTo:LauncherLangPT];
+                } after:0.2 check:@"JOGAR / ENTRAR EM MIDGARD" stepName:@"lang-pt" then:^{
+                    [weakSelf e2eRunAsync:^{
+                        [weakSelf refreshLanguageTo:LauncherLangES];
+                    } after:0.2 check:@"JUGAR / ENTRAR A MIDGARD" stepName:@"lang-es" then:^{
+                        [weakSelf e2eSequenceStep:4];
+                    }];
+                }];
+            }];
             break;
         }
         case 4: {
@@ -599,7 +602,7 @@ static UnityFramework* UnityFrameworkLoad(void) {
     [self refreshLanguageStrings];
 }
 
-- (void)e2eRunAsync:(void (^)(void))block after:(NSTimeInterval)delay check:(NSString *)text stepName:(NSString *)stepName {
+- (void)e2eRunAsync:(void (^)(void))block after:(NSTimeInterval)delay check:(NSString *)text stepName:(NSString *)stepName then:(void (^)(void))next {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         block();
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -608,6 +611,7 @@ static UnityFramework* UnityFrameworkLoad(void) {
                 [self e2eFail:[NSString stringWithFormat:@"%@-expected:%@ got:%@", stepName, text, title]];
             } else {
                 [self e2eLog:stepName detail:title];
+                if (next) next();
             }
         });
     });
