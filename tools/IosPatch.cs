@@ -588,12 +588,11 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 // WindowsMediaPlayer.InitialisePlatform fails its D3D11/GL graphicsDeviceType check on Metal and
                 // logs two errors before falling back to NullMediaPlayer (which VideoBridge backs). Go straight
                 // to NullMediaPlayer and keep the console clean.
-                var createNull = type.Methods.FirstOrDefault(m => m.Name == "CreateMediaPlayerNull" && !m.IsStatic);
+                var createNull = type.Methods.FirstOrDefault(m => m.Name == "CreateMediaPlayerNull");
                 if (createNull != null)
                 {
                     ReplaceMethodBody(method, il =>
                     {
-                        il.Append(il.Create(OpCodes.Ldarg_0));
                         il.Append(il.Create(OpCodes.Call, createNull));
                         il.Append(il.Create(OpCodes.Ret));
                     });
