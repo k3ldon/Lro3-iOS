@@ -48,7 +48,6 @@ var videoBridgeMethods = videoBridgeType.Methods.Where(m => m.IsPublic && m.IsSt
 var wwiseDump = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "Dump");
 var wwiseBankResult = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "DumpBankResult");
 var wwiseEnsureMainOut = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "EnsureMainOutput");
-var wwiseMapCallbackType = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "MapCallbackType");
 
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(managed);

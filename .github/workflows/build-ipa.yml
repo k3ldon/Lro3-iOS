@@ -1,8 +1,8 @@
 name: Compile iOS IPA (Xcode)
 
 env:
-  APP_VERSION: '1.0.83'
-  BUILD_NUMBER: '83'
+  APP_VERSION: '1.0.84'
+  BUILD_NUMBER: '84'
 
 permissions:
   contents: write

@@ -102,29 +102,6 @@ public static class WwiseDiag
         catch { }
     }
 
-    // Wwise 2025.1 split AkSerializedCallbackHeader into (eCategory @ 0x10, eType @ 0x14),
-    // where Bank/Monitoring/AudioInterruption/AudioSourceChange set eCategory = 2/3/4/5
-    // and eType = 0. The game's 2024.1 AkCallbackManager.PostCallbacks expects the
-    // legacy combined AkCallbackType values from eType_get.
-    [DllImport("__Internal")]
-    private static extern uint CSharp_AkSerializedCallbackHeader_eCategory_get(IntPtr header);
-
-    [DllImport("__Internal")]
-    private static extern uint CSharp_AkSerializedCallbackHeader_eType_get(IntPtr header);
-
-    public static uint MapCallbackType(IntPtr header)
-    {
-        if (header == IntPtr.Zero) return 0u;
-        return CSharp_AkSerializedCallbackHeader_eCategory_get(header) switch
-        {
-            2 => 536870912u,  // AkCallbackType.AK_Monitoring
-            3 => 1073741824u, // AkCallbackType.AK_Bank
-            4 => 570425344u,  // AkCallbackType.AK_AudioInterruption
-            5 => 587202560u,  // AkCallbackType.AK_AudioSourceChange
-            _ => CSharp_AkSerializedCallbackHeader_eType_get(header),
-        };
-    }
-
     // Called (woven) at the top of AkCommonUserSettings.CopyTo(AkInitSettings):
     // the game's settings asset has no iOS entry, so the fallback instance has
     // m_MainOutputSettings == null and the original CopyTo NREs before Init runs.
