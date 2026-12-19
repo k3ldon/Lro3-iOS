@@ -730,8 +730,9 @@ static ModuleReference GetOrAddModuleReference(ModuleDefinition module, string n
 
 static void StubReturningDefault(MethodDefinition method)
 {
-    method.IsPInvokeImpl = false;
     method.PInvokeInfo = null;
+    method.IsPInvokeImpl = false;
+    method.ImplAttributes = MethodImplAttributes.IL | MethodImplAttributes.Managed;
     method.Body = new MethodBody(method);
     var il = method.Body.GetILProcessor();
     var ret = method.ReturnType;
