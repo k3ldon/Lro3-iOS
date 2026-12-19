@@ -374,21 +374,7 @@ namespace Ro3Ios.Updater
                 try
                 {
                     byte[] stored = await _repo.GetChunkAsync(chunk, ct).ConfigureAwait(false);
-                    var decompressor = decompressors.Value;
-                    byte[] raw;
-                    if (chunk.Size == 0)
-                    {
-                        var span = decompressor.Unwrap(stored);
-                        if (span.Length != 0) throw new InvalidDataException("chunk " + chunk.Hash.Substring(0, 12) + " corrupt");
-                        raw = Array.Empty<byte>();
-                    }
-                    else
-                    {
-                        raw = new byte[chunk.Size];
-                        int written = decompressor.Unwrap(stored, raw, 0);
-                        if (written != chunk.Size) throw new InvalidDataException("chunk " + chunk.Hash.Substring(0, 12) + " corrupt");
-                    }
-                    if (Hex.Sha256(raw, 0, raw.Length) != chunk.Hash) throw new InvalidDataException("chunk " + chunk.Hash.Substring(0, 12) + " corrupt");
+                    byte[] raw = DecompressChunk(decompressors.Value, stored, chunk);
                     Interlocked.Add(ref Status.Done, chunk.StoredSize);
                     return raw;
                 }
@@ -406,6 +392,27 @@ namespace Ro3Ios.Updater
                     attempt++;
                 }
             }
+        }
+
+        static byte[] DecompressChunk(ZstdSharp.Decompressor decompressor, byte[] stored, ChunkRef chunk)
+        {
+            byte[] raw;
+            if (chunk.Size == 0)
+            {
+                if (decompressor.Unwrap(stored).Length != 0)
+                    throw new InvalidDataException("chunk " + chunk.Hash.Substring(0, 12) + " corrupt");
+                raw = Array.Empty<byte>();
+            }
+            else
+            {
+                raw = new byte[chunk.Size];
+                int written = decompressor.Unwrap(stored, raw, 0);
+                if (written != chunk.Size)
+                    throw new InvalidDataException("chunk " + chunk.Hash.Substring(0, 12) + " corrupt");
+            }
+            if (Hex.Sha256(raw, 0, raw.Length) != chunk.Hash)
+                throw new InvalidDataException("chunk " + chunk.Hash.Substring(0, 12) + " corrupt");
+            return raw;
         }
 
         static async Task ForEachAsync<T>(IEnumerable<T> items, int workers, Func<T, CancellationToken, Task> body, CancellationToken ct)
