@@ -131,6 +131,7 @@ namespace Ro3Ios.Shell
                 "AVProVideo/Lit/Diffuse (texture+color+fog+stereo support)",
             }),
             ("Base/ModelUnlit", new[] { "Base/ModelUnlitCutoff", "Base/ModelUnlitLine" }),
+            ("UI/Default Ex", new[] { "GUI/Text Shader" }),
         };
 
         public static void Install()

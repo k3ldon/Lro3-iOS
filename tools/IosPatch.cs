@@ -582,6 +582,25 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 platformChecks++;
             }
 
+            if (type.FullName == "RenderHeads.Media.AVProVideo.MediaPlayer" && method.Name == "CreateMediaPlayer"
+                && method.HasBody && !method.IsStatic && method.Parameters.Count == 0)
+            {
+                // WindowsMediaPlayer.InitialisePlatform fails its D3D11/GL graphicsDeviceType check on Metal and
+                // logs two errors before falling back to NullMediaPlayer (which VideoBridge backs). Go straight
+                // to NullMediaPlayer and keep the console clean.
+                var createNull = type.Methods.FirstOrDefault(m => m.Name == "CreateMediaPlayerNull" && !m.IsStatic);
+                if (createNull != null)
+                {
+                    ReplaceMethodBody(method, il =>
+                    {
+                        il.Append(il.Create(OpCodes.Ldarg_0));
+                        il.Append(il.Create(OpCodes.Call, createNull));
+                        il.Append(il.Create(OpCodes.Ret));
+                    });
+                    platformChecks++;
+                }
+            }
+
             if (type.FullName == "RenderHeads.Media.AVProVideo.NullMediaPlayer" && method.HasBody)
                 PatchNullMediaPlayer(asm.MainModule, type, method, videoBridgeMethods, ref platformChecks);
 
