@@ -98,15 +98,6 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                     internalMod ??= GetOrAddModuleReference(asm.MainModule, "__Internal");
                     method.PInvokeInfo.Module = internalMod;
                     staticInternal++;
-                    if (type.FullName == "AkUnitySoundEnginePINVOKE")
-                    {
-                        PatchWwisePInvoke(method, ref platformChecks);
-                    }
-                    continue;
-                }
-                if (type.FullName == "AkUnitySoundEnginePINVOKE")
-                {
-                    PatchWwisePInvoke(method, ref platformChecks);
                     continue;
                 }
                 if (windowsDll.IsMatch(modName))
@@ -428,27 +419,14 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
 
             if (type.FullName == "AkUnitySoundEngine" && method.Name == "StringFromIntPtrOSString" && method.HasBody)
             {
+                // On iOS 2024.1.6 AkOSChar is char (UTF-8), whereas Windows AK.Wwise.Unity.API.dll
+                // reads OSString as UTF-16 (StringFromIntPtrWString).
                 var strAnsi = type.Methods.Single(m => m.Name == "StringFromIntPtrString");
                 foreach (var ins in method.Body.Instructions)
                 {
                     if (ins.OpCode == OpCodes.Call && ins.Operand is MethodReference mr && mr.Name == "StringFromIntPtrWString")
                     {
                         ins.Operand = strAnsi;
-                        platformChecks++;
-                    }
-                }
-            }
-
-            if (type.FullName == "AkCallbackManager" && method.Name == "PostCallbacks" && method.HasBody)
-            {
-                // Wwise 2025.1 native AkCallbackSerializer sets eCategory (2/3/4/5) + eType=0 for
-                // Monitoring/Bank/Interruption/SourceChange; bridge back to 2024.1 AkCallbackType.
-                foreach (var ins in method.Body.Instructions)
-                {
-                    if (ins.OpCode == OpCodes.Call && ins.Operand is MethodReference mr
-                        && mr.Name == "CSharp_AkSerializedCallbackHeader_eType_get")
-                    {
-                        ins.Operand = asm.MainModule.ImportReference(wwiseMapCallbackType);
                         platformChecks++;
                     }
                 }
@@ -773,23 +751,6 @@ static void StubReturningDefault(MethodDefinition method)
     }
 }
 
-static void PatchWwisePInvoke(MethodDefinition method, ref int platformChecks)
-{
-    foreach (var p in method.Parameters)
-    {
-        if (p.MarshalInfo is MarshalInfo mi && mi.NativeType == NativeType.LPWStr)
-        {
-            p.MarshalInfo = new MarshalInfo(NativeType.LPStr);
-            platformChecks++;
-        }
-    }
-    if (method.PInvokeInfo != null && WwisePatchHelpers.SwigEntryRemap.TryGetValue(method.Name, out var newEntry))
-    {
-        method.PInvokeInfo.EntryPoint = newEntry;
-        platformChecks++;
-    }
-}
-
 static void StubReturningZero(MethodDefinition method)
 {
     method.IsInternalCall = false;
@@ -919,42 +880,5 @@ static class VideoPatchDispatch
         ["OpenMedia"] = ("Open", 1),
         // Mode 2: static() -> VideoBridge.Target()
         ["GetVersion"] = ("GetVersion", 2), ["GetExpectedVersion"] = ("GetVersion", 2), ["RequiresVerticalFlip"] = ("RequiresVerticalFlip", 2),
-    };
-}
-
-static class WwisePatchHelpers
-{
-    // Wwise 2024.1 Windows AK.Wwise.Unity.API.dll vs Wwise 2025.1.12 iOS libAkUnitySoundEngine.a SWIG overload shifts.
-    public static readonly Dictionary<string, string> SwigEntryRemap = new(StringComparer.Ordinal)
-    {
-        ["CSharp_LoadBank__SWIG_4"] = "CSharp_LoadBank__SWIG_2",
-        ["CSharp_LoadBank__SWIG_5"] = "CSharp_LoadBank__SWIG_3",
-        ["CSharp_LoadBank__SWIG_6"] = "CSharp_LoadBank__SWIG_4",
-        ["CSharp_LoadBank__SWIG_7"] = "CSharp_LoadBank__SWIG_5",
-        ["CSharp_LoadBank__SWIG_10"] = "CSharp_LoadBank__SWIG_6",
-        ["CSharp_LoadBank__SWIG_11"] = "CSharp_LoadBank__SWIG_7",
-        ["CSharp_UnloadBank__SWIG_4"] = "CSharp_UnloadBank__SWIG_2",
-        ["CSharp_UnloadBank__SWIG_5"] = "CSharp_UnloadBank__SWIG_3",
-        ["CSharp_UnloadBank__SWIG_6"] = "CSharp_UnloadBank__SWIG_4",
-        ["CSharp_UnloadBank__SWIG_7"] = "CSharp_UnloadBank__SWIG_5",
-        ["CSharp_UnloadBank__SWIG_10"] = "CSharp_UnloadBank__SWIG_6",
-        ["CSharp_UnloadBank__SWIG_11"] = "CSharp_UnloadBank__SWIG_7",
-        ["CSharp_PrepareBank__SWIG_6"] = "CSharp_PrepareBank__SWIG_3",
-        ["CSharp_PrepareBank__SWIG_7"] = "CSharp_PrepareBank__SWIG_4",
-        ["CSharp_PrepareBank__SWIG_8"] = "CSharp_PrepareBank__SWIG_5",
-        ["CSharp_PrepareBank__SWIG_9"] = "CSharp_PrepareBank__SWIG_6",
-        ["CSharp_PrepareBank__SWIG_10"] = "CSharp_PrepareBank__SWIG_7",
-        ["CSharp_PrepareBank__SWIG_11"] = "CSharp_PrepareBank__SWIG_8",
-        ["CSharp_PrepareBank__SWIG_15"] = "CSharp_PrepareBank__SWIG_9",
-        ["CSharp_PrepareBank__SWIG_16"] = "CSharp_PrepareBank__SWIG_10",
-        ["CSharp_PrepareBank__SWIG_17"] = "CSharp_PrepareBank__SWIG_11",
-        ["CSharp_SeekOnEvent__SWIG_9"] = "CSharp_SeekOnEvent__SWIG_6",
-        ["CSharp_SeekOnEvent__SWIG_10"] = "CSharp_SeekOnEvent__SWIG_7",
-        ["CSharp_SeekOnEvent__SWIG_11"] = "CSharp_SeekOnEvent__SWIG_8",
-        ["CSharp_SeekOnEvent__SWIG_12"] = "CSharp_SeekOnEvent__SWIG_9",
-        ["CSharp_SeekOnEvent__SWIG_13"] = "CSharp_SeekOnEvent__SWIG_10",
-        ["CSharp_SeekOnEvent__SWIG_14"] = "CSharp_SeekOnEvent__SWIG_11",
-        ["CSharp_GetIDFromString__SWIG_0"] = "CSharp_GetIDFromString",
-        ["CSharp_AddOutputCaptureMarker"] = "CSharp_AddOutputCaptureMarker__SWIG_1",
     };
 }
