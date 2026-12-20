@@ -55,6 +55,7 @@ namespace Ro3Ios.Shell
             ("Base/ModelObject", new[]
             {
                 "Base/ModelObjectSimple", "Base/ModelObjectNoFog", "Base/ModelObjectDissolve", "Base/ModelObjectEmission",
+                "Base/CubeReflection", "Base/IndoorCubeReflection",
                 "Universal Render Pipeline/Autodesk Interactive/AutodeskInteractive",
             }),
             ("Base/ModelObjectAlpha", new[]

@@ -5,6 +5,8 @@
 .DS_Store
 hooks/bin/
 hooks/obj/
+updater/tests/bin/
+updater/tests/obj/
 
 xcode-project.tar.gz
 
