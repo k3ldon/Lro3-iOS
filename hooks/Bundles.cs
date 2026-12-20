@@ -140,6 +140,26 @@ public static class Bundles
         }
     }
 
+    // Pre-warms the retarget cache for a bundle (background prefetch). Unlike Retargeted it
+    // does not consult/mark Untouched and returns plain success/failure for the prefetch worker.
+    public static bool Warm(string path, ulong offset)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+        string normPath = NormalizeCachePath(path);
+        string stem = Path.GetFileNameWithoutExtension(path);
+        string hashName = $"{stem}_{Fnv1a64(normPath):x8}_{offset:x}.bundle";
+        string targetPath = Path.Combine(CacheDir(), hashName);
+        if (File.Exists(targetPath)) return true;
+        try
+        {
+            return RetargetBundleToFile(path, offset, targetPath);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static bool RetargetBundleToFile(string srcPath, ulong offset, string dstPath)
     {
         if (!File.Exists(srcPath)) return false;

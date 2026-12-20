@@ -49,6 +49,7 @@ var videoBridgeMethods = videoBridgeType.Methods.Where(m => m.IsPublic && m.IsSt
 var wwiseDump = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "Dump");
 var wwiseBankResult = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "DumpBankResult");
 var wwiseEnsureMainOut = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "EnsureMainOutput");
+var prefetchKick = hooks.MainModule.GetType("Ro3Ios.Hooks.Prefetch").Methods.Single(m => m.Name == "Kick");
 
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(managed);
@@ -580,6 +581,17 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 // On iOS, GetShortPathName is stubbed to 0 and Helper prepends "\\?\" and replaces "/" with "\".
                 // Return the original path unchanged so long iOS paths remain valid for VideoBridge.
                 ReplaceMethodBody(method, il => { il.Append(il.Create(OpCodes.Ldarg_0)); il.Append(il.Create(OpCodes.Ret)); });
+                platformChecks++;
+            }
+
+            if (type.FullName == "HappyEngine.Runtime.NewRuntimeSystem.SceneLoadManager" && method.Name == "RequestLoadScene" && method.HasBody)
+            {
+                // One-shot background warm-up of scene bundles, seeded when the first map load
+                // is requested (AssetMetaMapper is populated by then).
+                var il = method.Body.GetILProcessor();
+                var first = method.Body.Instructions[0];
+                il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(prefetchKick)));
+                Console.WriteLine($"[IosPatch] Prefetch.Kick injected into {type.FullName}.{method.Name}");
                 platformChecks++;
             }
 
