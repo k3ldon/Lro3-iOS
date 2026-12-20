@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.IO;
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using UnityEngine;
@@ -11,21 +8,19 @@ using UnityEngine;
 namespace Ro3Ios.Shell
 {
     /// <summary>
-    /// Captures all Unity engine logs and exceptions and streams them via UDP to the host PC
-    /// for full visibility without relying on screen traces or redacted syslogs.
+    /// Captures Unity logs to a device file. UDP streaming to the host PC was removed:
+    /// with thousands of lines per session it added per-line socket sends and AutoFlush
+    /// file writes on the log hot path, contributing to load-time hitches.
+    /// The file is batched (one flush per second) and pulled via pymobiledevice3.
     /// </summary>
     public static class RemoteLogger
     {
-        static readonly string[] TargetHosts = new[] { "192.168.2.4", "100.96.72.18" };
-        const int UdpPort = 8089;
-
-        static UdpClient _udp;
-        static IPEndPoint[] _endpoints;
         static readonly ConcurrentQueue<string> _queue = new ConcurrentQueue<string>();
         static Thread _worker;
         static volatile bool _running;
         static string _logFile;
         static StreamWriter _fileWriter;
+        static readonly StringBuilder _batch = new StringBuilder(64 * 1024);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         public static void Init()
@@ -36,27 +31,9 @@ namespace Ro3Ios.Shell
             try
             {
                 _logFile = Path.Combine(Application.persistentDataPath, "game_live.log");
-                _fileWriter = new StreamWriter(new FileStream(_logFile, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
+                _fileWriter = new StreamWriter(new FileStream(_logFile, FileMode.Append, FileAccess.Write, FileShare.ReadWrite));
             }
             catch { }
-
-            try
-            {
-                _udp = new UdpClient();
-                var eps = new List<IPEndPoint>();
-                foreach (var h in TargetHosts)
-                {
-                    if (IPAddress.TryParse(h, out var ip))
-                    {
-                        eps.Add(new IPEndPoint(ip, UdpPort));
-                    }
-                }
-                _endpoints = eps.ToArray();
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning("[RemoteLogger] UDP init error: " + ex.Message);
-            }
 
             _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "ro3-remote-logger" };
             _worker.Start();
@@ -79,33 +56,29 @@ namespace Ro3Ios.Shell
 
         public static void LogRaw(string message)
         {
-            try { _fileWriter?.WriteLine(message); } catch { }
             _queue.Enqueue(message);
         }
 
         static void WorkerLoop()
         {
-            while (_running)
+            while (_running || !_queue.IsEmpty)
             {
                 bool hadData = false;
                 while (_queue.TryDequeue(out var msg))
                 {
                     hadData = true;
-                    try
-                    {
-                        byte[] bytes = Encoding.UTF8.GetBytes(msg);
-                        if (_udp != null && _endpoints != null)
-                        {
-                            foreach (var ep in _endpoints)
-                            {
-                                try { _udp.Send(bytes, bytes.Length, ep); } catch { }
-                            }
-                        }
-                    }
-                    catch { }
+                    try { _fileWriter?.WriteLine(msg); } catch { }
                 }
 
-                if (!hadData) Thread.Sleep(15);
+                if (hadData)
+                {
+                    try { _fileWriter?.Flush(); } catch { }
+                    Thread.Sleep(1000);
+                }
+                else
+                {
+                    Thread.Sleep(200);
+                }
             }
         }
     }

@@ -39,6 +39,7 @@ var getTerrainAtlasFmt = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Metho
 var getSafeLmFmt = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "GetSafeLightmapFormat");
 var tryCopyLmPage = hooks.MainModule.GetType("Ro3Ios.Hooks.Textures").Methods.Single(m => m.Name == "TryCopyLightmapPageRgba32");
 var luaOverride = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Single(m => m.Name == "OverridePath");
+var logsOnce = hooks.MainModule.GetType("Ro3Ios.Hooks.Logs").Methods.Single(m => m.Name == "Once");
 var luaOverrideBytes = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Single(m => m.Name == "OverrideBytes");
 var authStart2 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`2"));
 var authStart3 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`3"));
@@ -580,6 +581,30 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                 // Return the original path unchanged so long iOS paths remain valid for VideoBridge.
                 ReplaceMethodBody(method, il => { il.Append(il.Create(OpCodes.Ldarg_0)); il.Append(il.Create(OpCodes.Ret)); });
                 platformChecks++;
+            }
+
+            if (type.FullName == "HappyEngine.Runtime.NewRuntimeSystem.AssetLogger" && method.Name == "ReleaseLog" && method.HasBody)
+            {
+                // Info-level asset logger emits ~1500 [LuaRecovery] lines per session. Silence info only;
+                // ReleaseLogWarning/Error/Exception stay intact for real diagnostics.
+                ReplaceMethodBody(method, il => il.Append(il.Create(OpCodes.Ret)));
+                platformChecks++;
+            }
+
+            if (asm.Name.Name == "Ro3Emu.ClientHooks" && method.HasBody)
+            {
+                // Redirect ClientHooks logging to a dedup sink, collapsing per-second repeats
+                // ([Ro3Emu.LuaPatches] NRE each tick, CustomAssets body requests, ResourceProbe, ...).
+                foreach (var inst in method.Body.Instructions.ToList())
+                {
+                    if (inst.OpCode == OpCodes.Call && inst.Operand is MethodReference mr
+                        && mr.DeclaringType.FullName == "UnityEngine.Debug"
+                        && (mr.Name == "Log" || mr.Name == "LogWarning"))
+                    {
+                        inst.Operand = asm.MainModule.ImportReference(logsOnce);
+                        platformChecks++;
+                    }
+                }
             }
 
             if (type.FullName == "RenderHeads.Media.AVProVideo.MediaPlayer" && method.Name == "CreateMediaPlayer"
