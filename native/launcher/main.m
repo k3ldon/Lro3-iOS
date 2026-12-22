@@ -90,6 +90,267 @@ static UnityFramework* UnityFrameworkLoad(void) {
 @property (strong, nonatomic) UIImpactFeedbackGenerator *hapticFeedback;
 @end
 
+#pragma mark - Server Selection Model
+
+typedef NS_ENUM(NSInteger, ServerKind) {
+    ServerKindBuiltin,
+    ServerKindCustom
+};
+
+@interface Ro3ServerEntry : NSObject <NSCoding>
+@property (strong, nonatomic) NSString *entryId;
+@property (strong, nonatomic) NSString *name;
+@property (strong, nonatomic) NSString *webBase;
+@property (assign, nonatomic) NSInteger httpPort;
+@property (assign, nonatomic) NSInteger microGatePort;
+@property (assign, nonatomic) NSInteger gameGatePort;
+@property (strong, nonatomic) NSString *version;
+@property (assign, nonatomic) BOOL editable;
+@property (assign, nonatomic) ServerKind kind;
+@end
+
+@implementation Ro3ServerEntry
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _httpPort = 5380;
+        _microGatePort = 20000;
+        _gameGatePort = 33100;
+        _kind = ServerKindBuiltin;
+    }
+    return self;
+}
+
++ (BOOL)portIsValid:(NSInteger)port {
+    return port >= 1 && port <= 65535;
+}
+
+- (BOOL)isValid {
+    return self.entryId.length > 0 && self.name.length > 0 && self.webBase.length > 0
+        && [Ro3ServerEntry portIsValid:self.httpPort]
+        && [Ro3ServerEntry portIsValid:self.microGatePort]
+        && [Ro3ServerEntry portIsValid:self.gameGatePort];
+}
+
+- (NSDictionary *)toDictionary {
+    return @{
+        @"id": self.entryId ?: @"",
+        @"name": self.name ?: @"",
+        @"webBase": self.webBase ?: @"",
+        @"httpPort": @(self.httpPort),
+        @"microGatePort": @(self.microGatePort),
+        @"gameGatePort": @(self.gameGatePort),
+        @"version": self.version ?: @"",
+        @"editable": @(self.editable),
+        @"custom": @(self.kind == ServerKindCustom)
+    };
+}
+
++ (instancetype)entryFromDictionary:(NSDictionary *)dict {
+    if (![dict isKindOfClass:[NSDictionary class]]) return nil;
+    Ro3ServerEntry *e = [[Ro3ServerEntry alloc] init];
+    e.entryId = dict[@"id"] ?: @"";
+    e.name = dict[@"name"] ?: @"";
+    e.webBase = dict[@"webBase"] ?: @"";
+    e.httpPort = [dict[@"httpPort"] integerValue] ?: 5380;
+    e.microGatePort = [dict[@"microGatePort"] integerValue] ?: 20000;
+    e.gameGatePort = [dict[@"gameGatePort"] integerValue] ?: 33100;
+    e.version = dict[@"version"] ?: @"";
+    e.editable = [dict[@"editable"] boolValue];
+    e.kind = [dict[@"custom"] boolValue] ? ServerKindCustom : ServerKindBuiltin;
+    return e;
+}
+
+#pragma mark NSCoding
+
+- (void)encodeWithCoder:(NSCoder *)coder {
+    [coder encodeObject:self.entryId forKey:@"id"];
+    [coder encodeObject:self.name forKey:@"name"];
+    [coder encodeObject:self.webBase forKey:@"webBase"];
+    [coder encodeInteger:self.httpPort forKey:@"httpPort"];
+    [coder encodeInteger:self.microGatePort forKey:@"microGatePort"];
+    [coder encodeInteger:self.gameGatePort forKey:@"gameGatePort"];
+    [coder encodeObject:self.version forKey:@"version"];
+    [coder encodeBool:self.editable forKey:@"editable"];
+    [coder encodeInteger:(NSInteger)self.kind forKey:@"kind"];
+}
+
+- (instancetype)initWithCoder:(NSCoder *)coder {
+    self = [self init];
+    if (self) {
+        _entryId = [coder decodeObjectForKey:@"id"] ?: @"";
+        _name = [coder decodeObjectForKey:@"name"] ?: @"";
+        _webBase = [coder decodeObjectForKey:@"webBase"] ?: @"";
+        _httpPort = [coder decodeIntegerForKey:@"httpPort"] ?: 5380;
+        _microGatePort = [coder decodeIntegerForKey:@"microGatePort"] ?: 20000;
+        _gameGatePort = [coder decodeIntegerForKey:@"gameGatePort"] ?: 33100;
+        _version = [coder decodeObjectForKey:@"version"] ?: @"";
+        _editable = [coder decodeBoolForKey:@"editable"];
+        _kind = (ServerKind)[coder decodeIntegerForKey:@"kind"];
+    }
+    return self;
+}
+
+@end
+
+@interface Ro3ServerStore : NSObject
+@property (strong, nonatomic) NSMutableArray<Ro3ServerEntry *> *builtin;
+@property (strong, nonatomic) NSMutableArray<Ro3ServerEntry *> *custom;
+@property (strong, nonatomic) Ro3ServerEntry *selected;
++ (Ro3ServerStore *)shared;
+- (NSArray<Ro3ServerEntry *> *)allServers;
+- (Ro3ServerEntry *)findById:(NSString *)entryId;
+- (void)select:(Ro3ServerEntry *)entry;
+- (void)upsertCustom:(Ro3ServerEntry *)entry;
+- (void)removeCustom:(NSString *)entryId;
+- (void)reload;
+@end
+
+static NSString *const kSelectedServerKey = @"ro3ios_selected_server";
+static NSString *const kCustomServersFile = @"custom-servers.json";
+
+@implementation Ro3ServerStore
+
++ (Ro3ServerStore *)shared {
+    static Ro3ServerStore *instance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        instance = [[Ro3ServerStore alloc] init];
+        [instance loadBuiltin];
+        [instance loadCustom];
+        [instance restoreSelection];
+    });
+    return instance;
+}
+
+- (void)loadBuiltin {
+    _builtin = [NSMutableArray array];
+
+    Ro3ServerEntry *lro3 = [[Ro3ServerEntry alloc] init];
+    lro3.entryId = @"lro3";
+    lro3.name = @"Lro3 — Lagnarok Online";
+    lro3.webBase = @"https://lagnarok.online";
+    lro3.httpPort = 5380;
+    lro3.microGatePort = 20000;
+    lro3.gameGatePort = 33100;
+    lro3.version = @"official-140104";
+    lro3.editable = NO;
+    [_builtin addObject:lro3];
+
+    Ro3ServerEntry *dawn = [[Ro3ServerEntry alloc] init];
+    dawn.entryId = @"dawnro3";
+    dawn.name = @"DawnRO3 — The New Beginning";
+    dawn.webBase = @"https://dawnro3.com";
+    dawn.httpPort = 5380;
+    dawn.microGatePort = 20000;
+    dawn.gameGatePort = 33100;
+    dawn.version = @"Genesis (RO3Emu)";
+    dawn.editable = YES;
+    [_builtin addObject:dawn];
+}
+
+- (NSString *)customServersPath {
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    return [docs stringByAppendingPathComponent:kCustomServersFile];
+}
+
+- (void)loadCustom {
+    _custom = [NSMutableArray array];
+    NSString *path = [self customServersPath];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) return;
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    if (!data) return;
+    NSError *err = nil;
+    id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
+    if (err || ![json isKindOfClass:[NSDictionary class]]) return;
+    id servers = ((NSDictionary *)json)[@"servers"];
+    if (![servers isKindOfClass:[NSArray class]]) return;
+    for (id obj in (NSArray *)servers) {
+        if (![obj isKindOfClass:[NSDictionary class]]) continue;
+        Ro3ServerEntry *e = [Ro3ServerEntry entryFromDictionary:obj];
+        if (e && [e isValid]) {
+            e.kind = ServerKindCustom;
+            [_custom addObject:e];
+        }
+    }
+}
+
+- (void)saveCustom {
+    NSMutableArray *arr = [NSMutableArray array];
+    for (Ro3ServerEntry *e in _custom) [arr addObject:[e toDictionary]];
+    NSDictionary *wrapper = @{ @"servers": arr };
+    NSData *data = [NSJSONSerialization dataWithJSONObject:wrapper options:NSJSONWritingPrettyPrinted error:nil];
+    if (data) [data writeToFile:[self customServersPath] atomically:YES];
+}
+
+- (void)restoreSelection {
+    NSString *savedId = [[NSUserDefaults standardUserDefaults] stringForKey:kSelectedServerKey];
+    _selected = savedId ? [self findById:savedId] : nil;
+    if (!_selected) _selected = _builtin.firstObject;
+}
+
+- (void)reload {
+    [self loadCustom];
+    NSString *savedId = [[NSUserDefaults standardUserDefaults] stringForKey:kSelectedServerKey];
+    _selected = savedId ? [self findById:savedId] : _builtin.firstObject;
+}
+
+- (NSArray<Ro3ServerEntry *> *)allServers {
+    return [_builtin arrayByAddingObjectsFromArray:_custom];
+}
+
+- (Ro3ServerEntry *)findById:(NSString *)entryId {
+    for (Ro3ServerEntry *e in [self allServers]) {
+        if ([e.entryId isEqualToString:entryId]) return e;
+    }
+    return nil;
+}
+
+- (void)select:(Ro3ServerEntry *)entry {
+    _selected = entry;
+    [[NSUserDefaults standardUserDefaults] setObject:entry.entryId forKey:kSelectedServerKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+- (void)upsertCustom:(Ro3ServerEntry *)entry {
+    if (!entry || ![entry isValid]) return;
+    entry.kind = ServerKindCustom;
+    entry.editable = YES;
+    NSUInteger idx = NSNotFound;
+    for (NSUInteger i = 0; i < _custom.count; i++) {
+        if ([_custom[i].entryId isEqualToString:entry.entryId]) { idx = i; break; }
+    }
+    if (idx != NSNotFound) _custom[idx] = entry;
+    else [_custom addObject:entry];
+    [self saveCustom];
+    _selected = entry;
+    [[NSUserDefaults standardUserDefaults] setObject:entry.entryId forKey:kSelectedServerKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+- (void)removeCustom:(NSString *)entryId {
+    for (NSUInteger i = 0; i < _custom.count; i++) {
+        if ([_custom[i].entryId isEqualToString:entryId]) {
+            [_custom removeObjectAtIndex:i];
+            [self saveCustom];
+            break;
+        }
+    }
+    if ([_selected.entryId isEqualToString:entryId]) {
+        [self select:_builtin.firstObject];
+    }
+}
+
+@end
+
+@interface AppDelegate (ServerPicker)
+- (void)presentServerPicker;
+- (void)presentServerEditor:(Ro3ServerEntry *)entry isNew:(BOOL)isNew;
+- (void)refreshServerLabel;
+- (void)presentServerInfoAlert;
+@end
+
 @interface AppDelegate (E2E)
 - (void)e2eLog:(NSString *)step;
 - (void)e2eLog:(NSString *)step detail:(NSString *)detail;
@@ -180,9 +441,9 @@ static UnityFramework* UnityFrameworkLoad(void) {
     [serverBtn addSubview:pulseDot];
 
     self.serverStatusLabel = [[UILabel alloc] initWithFrame:CGRectMake(18, 0, 195, 44)];
-    self.serverStatusLabel.text = @"Online · Midgard Oficial";
     self.serverStatusLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
     self.serverStatusLabel.textColor = [UIColor colorWithRed:30/255.0 green:45/255.0 blue:61/255.0 alpha:1.0];
+    [self refreshServerLabel];
     [serverBtn addSubview:self.serverStatusLabel];
 
     // Language Selector Button
@@ -485,7 +746,7 @@ static UnityFramework* UnityFrameworkLoad(void) {
             __weak typeof(self) weakSelf = self;
             [self waitForCondition:25.0 poll:0.3 condition:^BOOL {
                 NSString *t = weakSelf.serverStatusLabel.text ?: @"";
-                return [t rangeOfString:@"("].location != NSNotFound;
+                return [t rangeOfString:@"Lro3"].location != NSNotFound && [t rangeOfString:@"("].location != NSNotFound;
             } onTimeout:^{
                 [weakSelf e2eFail:@"server-status-timeout"];
             } onComplete:^{
@@ -495,16 +756,52 @@ static UnityFramework* UnityFrameworkLoad(void) {
             break;
         }
         case 2: {
-            // Play button exists and is enabled
+            // Server picker: open the sheet from the server status button, verify the
+            // embedded list (Lro3 + DawnRO3 + custom entry point) and re-select Lro3.
+            __weak typeof(self) weakSelf = self;
+            [self handleServerInfoTapped];
+            [self waitForCondition:10.0 poll:0.3 condition:^BOOL {
+                UIAlertController *sheet = (UIAlertController *)weakSelf.window.rootViewController.presentedViewController;
+                return [sheet isKindOfClass:[UIAlertController class]] && sheet.preferredStyle == UIAlertControllerStyleActionSheet;
+            } onTimeout:^{
+                [weakSelf e2eFail:@"server-picker-not-presented"];
+            } onComplete:^{
+                UIAlertController *sheet = (UIAlertController *)weakSelf.window.rootViewController.presentedViewController;
+                NSMutableString *titles = [NSMutableString string];
+                for (UIAlertAction *a in sheet.actions) {
+                    [titles appendFormat:@"%@|", a.title ?: @""];
+                }
+                [weakSelf e2eLog:@"server-picker-verified" detail:titles];
+                NSArray *required = @[@"Lro3", @"DawnRO3", @"Añadir servidor personalizado"];
+                for (NSString *needle in required) {
+                    if ([titles rangeOfString:needle].location == NSNotFound) {
+                        [weakSelf e2eFail:[NSString stringWithFormat:@"server-picker-missing:%@", needle]];
+                        return;
+                    }
+                }
+                Ro3ServerEntry *lro3 = [[Ro3ServerStore shared] findById:@"lro3"];
+                if (lro3) {
+                    [[Ro3ServerStore shared] select:lro3];
+                    [weakSelf refreshServerLabel];
+                    [weakSelf checkServerStatus];
+                }
+                [sheet dismissViewControllerAnimated:NO completion:^{
+                    [weakSelf e2eSequenceStep:4];
+                }];
+            }];
+            break;
+        }
+        case 4: {
+            // Play button exists and is enabled (kept as explicit gate after server pick)
             if (!self.playButton || !self.playButton.enabled) {
                 [self e2eFail:@"play-button-unavailable"];
                 return;
             }
             [self e2eLog:@"play-button-verified"];
-            [self e2eSequenceStep:3];
+            [self e2eSequenceStep:5];
             break;
         }
-        case 3: {
+        case 5: {
             // Language cycling ES -> EN -> PT -> ES (sequentially chained so overloaded CI runners cannot overlap timers)
             __weak typeof(self) weakSelf = self;
             [self e2eRunAsync:^{
@@ -516,13 +813,13 @@ static UnityFramework* UnityFrameworkLoad(void) {
                     [weakSelf e2eRunAsync:^{
                         [weakSelf refreshLanguageTo:LauncherLangES];
                     } after:0.2 check:@"JUGAR / ENTRAR A MIDGARD" stepName:@"lang-es" then:^{
-                        [weakSelf e2eSequenceStep:4];
+                        [weakSelf e2eSequenceStep:6];
                     }];
                 }];
             }];
             break;
         }
-        case 4: {
+        case 6: {
             // News interaction: tap news button tag 0 and dismiss alert
             UIButton *newsBtn = nil;
             for (UIButton *b in self.newsButtons) {
@@ -547,11 +844,11 @@ static UnityFramework* UnityFrameworkLoad(void) {
                 [alert.actions.firstObject respondsToSelector:@selector(dispatchAction)]; // keep selector live
                 [self dismissAlert:alert];
                 [self e2eLog:@"news-alert-verified" detail:title];
-                [self e2eSequenceStep:5];
+                [self e2eSequenceStep:7];
             });
             break;
         }
-        case 5: {
+        case 7: {
             // Integrity verification flow
             [self startVerification];
             __weak typeof(self) weakSelf = self;
@@ -561,11 +858,11 @@ static UnityFramework* UnityFrameworkLoad(void) {
                 [weakSelf e2eFail:@"verification-timeout"];
             } onComplete:^{
                 [weakSelf e2eLog:@"verification-verified" detail:weakSelf.statusPctLabel.text];
-                [weakSelf e2eSequenceStep:6];
+                [weakSelf e2eSequenceStep:8];
             }];
             break;
         }
-        case 6: {
+        case 8: {
             // Unity handoff attempt: exercise the real code path. On simulator
             // without the full game data the framework may be missing; we accept
             // both a successful handoff and the documented fallback alert.
@@ -665,15 +962,23 @@ static UnityFramework* UnityFrameworkLoad(void) {
 #pragma mark - Server & Status
 
 - (void)checkServerStatus {
+    Ro3ServerEntry *entry = [Ro3ServerStore shared].selected;
+    if (!entry) return;
+    if (![entry.entryId isEqualToString:@"lro3"]) {
+        // Only Lro3 exposes a known live channel status endpoint.
+        self.serverStatusLabel.text = entry.name;
+        return;
+    }
     NSURL *url = [NSURL URLWithString:@"https://ro3.lagnarok.online/channels/live.json"];
+    if (!url) return;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (!error && data) {
                 NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
                 NSString *ver = json[@"version"] ?: @"live";
-                self.serverStatusLabel.text = [NSString stringWithFormat:@"Online · Midgard (%@)", ver];
+                self.serverStatusLabel.text = [NSString stringWithFormat:@"%@ (%@)", entry.name, ver];
             } else {
-                self.serverStatusLabel.text = @"Online · Midgard (v1.0.33)";
+                self.serverStatusLabel.text = entry.name;
             }
         });
     }];
@@ -757,9 +1062,153 @@ static UnityFramework* UnityFrameworkLoad(void) {
 
 - (void)handleServerInfoTapped {
     [self.hapticFeedback impactOccurred];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"✦ Servidor Lagnarok RO3"
-                                                                   message:@"Estado: Online ✓ (Latencia: ~22 ms)\nServidor: América Latina (ro3.lagnarok.online)\nDispositivo: iPhone 15 Pro Max\nMotor Gráfico: Apple Metal ARM64\nCanal: live · official-140095"
-                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [self presentServerPicker];
+}
+
+- (void)refreshServerLabel {
+    Ro3ServerEntry *entry = [Ro3ServerStore shared].selected;
+    if (!entry) return;
+    NSString *host = [entry.webBase copy];
+    NSRange schemeRange = [host rangeOfString:@"://"];
+    if (schemeRange.location != NSNotFound) {
+        host = [host substringFromIndex:schemeRange.location + 3];
+    }
+    NSCharacterSet *trailing = [NSCharacterSet characterSetWithCharactersInString:@"/"];
+    host = [host stringByTrimmingCharactersInSet:trailing];
+    self.serverStatusLabel.text = [NSString stringWithFormat:@"%@ · %@", entry.name, host];
+}
+
+- (void)presentServerPicker {
+    Ro3ServerStore *store = [Ro3ServerStore shared];
+    [store reload];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"✦ Seleccionar Servidor"
+                                                                    message:nil
+                                                             preferredStyle:UIAlertControllerStyleActionSheet];
+
+    for (Ro3ServerEntry *entry in [store allServers]) {
+        NSString *title = entry.name;
+        if ([entry.entryId isEqualToString:store.selected.entryId]) {
+            title = [@"✓ " stringByAppendingString:title];
+        }
+        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+            [store select:entry];
+            [self refreshServerLabel];
+            [self checkServerStatus];
+        }]];
+        if (entry.editable) {
+            NSString *editTitle = [NSString stringWithFormat:@"   ✎ Editar puertos de %@", entry.name];
+            [sheet addAction:[UIAlertAction actionWithTitle:editTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+                [self presentServerEditor:entry isNew:NO];
+            }]];
+        }
+        if (entry.kind == ServerKindCustom) {
+            NSString *delTitle = [NSString stringWithFormat:@"   ✕ Eliminar %@", entry.name];
+            [sheet addAction:[UIAlertAction actionWithTitle:delTitle style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+                [store removeCustom:entry.entryId];
+                [self refreshServerLabel];
+                [self checkServerStatus];
+            }]];
+        }
+    }
+
+    [sheet addAction:[UIAlertAction actionWithTitle:@"➕ Añadir servidor personalizado" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        Ro3ServerEntry *fresh = [[Ro3ServerEntry alloc] init];
+        fresh.entryId = [NSString stringWithFormat:@"custom-%f", [NSDate timeIntervalSinceReferenceDate]];
+        fresh.name = @"Servidor personalizado";
+        fresh.webBase = @"";
+        fresh.version = @"RO3Emu";
+        [self presentServerEditor:fresh isNew:YES];
+    }]];
+
+    [sheet addAction:[UIAlertAction actionWithTitle:@"ℹ Info del servidor" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        [self presentServerInfoAlert];
+    }]];
+
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancelar" style:UIAlertActionStyleCancel handler:nil]];
+
+    sheet.popoverPresentationController.sourceView = self.serverStatusLabel.superview ?: self.window.rootViewController.view;
+    sheet.popoverPresentationController.sourceRect = self.serverStatusLabel.frame;
+
+    [self.window.rootViewController presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)presentServerEditor:(Ro3ServerEntry *)entry isNew:(BOOL)isNew {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:isNew ? @"Nuevo servidor" : @"Editar servidor"
+                                                                    message:@"Requiere servidor RO3Emu compatible con el cliente del app (official-140104)."
+                                                             preferredStyle:UIAlertControllerStyleAlert];
+
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"Nombre";
+        textField.text = entry.name;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"Dirección (ej. https://dawnro3.com)";
+        textField.text = entry.webBase;
+        textField.keyboardType = UIKeyboardTypeURL;
+        textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        textField.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"Puerto HTTP (5380)";
+        textField.text = [NSString stringWithFormat:@"%ld", (long)entry.httpPort];
+        textField.keyboardType = UIKeyboardTypeNumberPad;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"Puerto MicroGate (20000)";
+        textField.text = [NSString stringWithFormat:@"%ld", (long)entry.microGatePort];
+        textField.keyboardType = UIKeyboardTypeNumberPad;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"Puerto GameGate (33100)";
+        textField.text = [NSString stringWithFormat:@"%ld", (long)entry.gameGatePort];
+        textField.keyboardType = UIKeyboardTypeNumberPad;
+    }];
+
+    [alert addAction:[UIAlertAction actionWithTitle:@"Guardar" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        NSString *name = alert.textFields[0].text;
+        NSString *webBase = alert.textFields[1].text;
+        NSInteger httpPort = [alert.textFields[2].text integerValue];
+        NSInteger microPort = [alert.textFields[3].text integerValue];
+        NSInteger gamePort = [alert.textFields[4].text integerValue];
+
+        if (name.length > 0) entry.name = name;
+
+        NSString *trimmed = [webBase stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (trimmed.length > 0) {
+            if (![trimmed hasPrefix:@"http://"] && ![trimmed hasPrefix:@"https://"]) {
+                trimmed = [@"https://" stringByAppendingString:trimmed];
+            }
+            entry.webBase = trimmed;
+        }
+
+        if ([Ro3ServerEntry portIsValid:httpPort]) entry.httpPort = httpPort;
+        if ([Ro3ServerEntry portIsValid:microPort]) entry.microGatePort = microPort;
+        if ([Ro3ServerEntry portIsValid:gamePort]) entry.gameGatePort = gamePort;
+
+        if (![entry isValid]) {
+            UIAlertController *err = [UIAlertController alertControllerWithTitle:@"Datos incompletos"
+                                                                          message:@"El nombre, la dirección y los puertos (1–65535) son obligatorios."
+                                                                   preferredStyle:UIAlertControllerStyleAlert];
+            [err addAction:[UIAlertAction actionWithTitle:@"Entendido" style:UIAlertActionStyleCancel handler:nil]];
+            [self.window.rootViewController presentViewController:err animated:YES completion:nil];
+            return;
+        }
+
+        [[Ro3ServerStore shared] upsertCustom:entry];
+        [self refreshServerLabel];
+        [self checkServerStatus];
+    }]];
+
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancelar" style:UIAlertActionStyleCancel handler:nil]];
+    [self.window.rootViewController presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)presentServerInfoAlert {
+    Ro3ServerEntry *entry = [Ro3ServerStore shared].selected;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[@"✦ " stringByAppendingString:(entry.name ?: @"Servidor")]
+                                                                    message:[NSString stringWithFormat:@"Estado: conexión vía %@\nPuertos: HTTP %ld · MicroGate %ld · GameGate %ld\nMotor Gráfico: Apple Metal ARM64",
+                                                                        entry.webBase ?: @"—", (long)entry.httpPort, (long)entry.microGatePort, (long)entry.gameGatePort]
+                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Entendido" style:UIAlertActionStyleDefault handler:nil]];
     [self.window.rootViewController presentViewController:alert animated:YES completion:nil];
 }

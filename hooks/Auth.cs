@@ -11,7 +11,7 @@ namespace Ro3Ios.Hooks
 {
     public static class Auth
     {
-        private const string ServerBase = "https://lagnarok.online";
+        private static string ServerBase => Servers.WebBase;
         private const string PrefToken = "ro3ios_web_token";
         private const string PrefAccount = "ro3ios_web_account";
         private const string DefaultGatePublicKeyPem =
@@ -152,7 +152,7 @@ namespace Ro3Ios.Hooks
 
             if (loginRes == null)
             {
-                ShowNotice("No se pudo conectar con lagnarok.online.");
+                ShowNotice("No se pudo conectar con " + ServerBase + ".");
                 Finish(false, null, loginHttp == 503 ? 503 : 0);
                 yield break;
             }
@@ -259,7 +259,7 @@ namespace Ro3Ios.Hooks
                     {
                         _gateKeyPem = pem.Replace("\r\n", "\n").Trim();
                         _gateKeyFetched = true;
-                        Debug.Log("[Ro3Ios.Auth] Fetched gate-key.pem from lagnarok.online");
+                        Debug.Log("[Ro3Ios.Auth] Fetched gate-key.pem from " + ServerBase);
                     }
                 }
             }

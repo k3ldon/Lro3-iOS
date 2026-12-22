@@ -6,6 +6,7 @@ on:
     branches: [ main ]
     paths:
       - 'native/launcher/**'
+      - 'unity-template/Assets/Shell/Resources/Ro3Servers.json'
       - '.github/workflows/e2e-simulator.yml'
   workflow_call:
 
@@ -174,7 +175,7 @@ jobs:
             if [ "$i" -eq 10 ]; then
               xcrun simctl io "${{ steps.sim.outputs.udid }}" screenshot screenshots/e2e-02-status-checked.png || true
             elif [ "$i" -eq 25 ]; then
-              xcrun simctl io "${{ steps.sim.outputs.udid }}" screenshot screenshots/e2e-03-verified.png || true
+              xcrun simctl io "${{ steps.sim.outputs.udid }}" screenshot screenshots/e2e-03-server-picker.png || true
             elif [ "$i" -eq 45 ]; then
               xcrun simctl io "${{ steps.sim.outputs.udid }}" screenshot screenshots/e2e-04-handoff.png || true
             elif [ "$i" -eq 75 ]; then
@@ -200,7 +201,7 @@ jobs:
           FAIL=0
           grep -q "ALL-PASS" e2e-console.log || { echo "::error::E2E did not reach ALL-PASS"; FAIL=1; }
           ! grep -q "\[E2E\] FAIL" e2e-console.log || { echo "::error::E2E reported a FAIL step"; FAIL=1; }
-          for step in launched ui-labels-verified server-status-verified play-button-verified lang-en lang-pt lang-es news-alert-verified verification-verified; do
+          for step in launched ui-labels-verified server-status-verified server-picker-verified play-button-verified lang-en lang-pt lang-es news-alert-verified verification-verified; do
             grep -q "step=$step" e2e-console.log || { echo "::error::missing step $step"; FAIL=1; }
           done
 

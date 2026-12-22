@@ -1,8 +1,8 @@
 name: Compile iOS IPA (Xcode)
 
 env:
-  APP_VERSION: '1.0.88'
-  BUILD_NUMBER: '87'
+  APP_VERSION: '1.0.89'
+  BUILD_NUMBER: '88'
 
 permissions:
   contents: write
@@ -18,8 +18,24 @@ on:
         default: '1.0.0'
 
 jobs:
+  serverlist-tests:
+    name: Server List Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run server selector tests
+        run: dotnet test tools/serverlist-tests/Ro3Ios.ServerList.Tests.csproj --logger 'console;verbosity=normal'
+
   export-xcode:
     name: Unity GameCI Export Xcode Project
+    needs: [ serverlist-tests ]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -190,23 +206,15 @@ jobs:
           mkdir -p Il2CppOutputProject/Source/il2cppOutput
           [ -f Il2CppOutputProject/Source/il2cppOutput/dummy.cpp ] || echo "// IL2CPP dummy" > Il2CppOutputProject/Source/il2cppOutput/dummy.cpp
 
-          echo "== Creating PrivacyInfo.xcprivacy..."
+          echo "== Copying repo PrivacyInfo.xcprivacy..."
+          if [ ! -f "../PrivacyInfo.xcprivacy" ]; then
+            echo "::error::Missing repo root PrivacyInfo.xcprivacy"
+            exit 1
+          fi
           mkdir -p UnityFramework
-          cat << 'EOF' > UnityFramework/PrivacyInfo.xcprivacy
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-              <key>NSPrivacyTracking</key>
-              <false/>
-              <key>NSPrivacyCollectedDataTypes</key>
-              <array/>
-              <key>NSPrivacyAccessedAPITypes</key>
-              <array/>
-          </dict>
-          </plist>
-          EOF
-          cp UnityFramework/PrivacyInfo.xcprivacy .
+          cp ../PrivacyInfo.xcprivacy UnityFramework/PrivacyInfo.xcprivacy
+          cp ../PrivacyInfo.xcprivacy ./PrivacyInfo.xcprivacy
+          plutil -lint UnityFramework/PrivacyInfo.xcprivacy
 
           echo "== Injected official Lro3-Cliente AppIcon into Images.xcassets =="
           if [ -d "../native/launcher/assets/AppIcon.appiconset" ]; then

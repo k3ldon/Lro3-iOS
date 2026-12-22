@@ -2,6 +2,13 @@
 
 Historial de hitos clave hasta el primer build jugable en el mundo (**v1.0.59**).
 
+## [v1.0.89] — 2026-12-20 (Selector de Servidores)
+### Añadido
+- **Selector de servidores en el launcher** (`native/launcher/main.m`): la barra superior de servidor abre una hoja con la lista embebida (**Lro3** — `lagnarok.online` por defecto, **DawnRO3** — `dawnro3.com` con puertos editables) y la opción de añadir servidores personalizados (host + puertos HTTP/MicroGate/GameGate) guardados en `Documents/custom-servers.json`. Selección persistida en `UserDefaults` (`ro3ios_selected_server`).
+- **`hooks/Servers.cs` + `Ro3Servers.json`** (Unity `Resources`): modelo `ServerEntry`/`Servers` con lista bundle + custom, selección vía `PlayerPrefs`; `hooks/Auth.cs` ahora apunta todo el flujo de login/2FA/launchcode/gate-key a `Servers.WebBase` en lugar de `https://lagnarok.online` fijo.
+- **Unit tests** (`tools/serverlist-tests`): validan el JSON embebido (campos, puertos, hosts), la forma esperada por `JsonUtility` y el round-trip de custom servers. Integrados en CI (`build-ipa.yml`, job `serverlist-tests`).
+- **E2E del simulador**: nuevo paso `server-picker-verified` que abre el selector, verifica las entradas embebidas y re-selecciona Lro3.
+
 ## [v1.0.59] — 2026-12-02 (Primer Release Jugable en Prontera)
 ### Corregido
 - **Jetsam OOM al 95% en Prontera (`3376 MB`)**: Integrado **etcpak** (ARM64 NEON) junto a `bcdec` y `crn_decomp` en `native/tex/ro3_tex.cpp` para transcodificar `DXT1/DXT5/BC7/Crunch` de bundles y lightmaps de terreno hacia **`ETC2_RGB` / `ETC2_RGBA8`** nativos de Metal (`4x–8x` menos memoria que `RGBA32`), bajando el heap de Unity a `~241–306 MB` y ejecutando `Resources.UnloadUnusedAssets()` al cambiar de escena (`bundle-cache-v6`).

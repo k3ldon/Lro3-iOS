@@ -1,0 +1,26 @@
+{
+  "servers": [
+    {
+      "id": "lro3",
+      "name": "Lro3 — Lagnarok Online",
+      "webBase": "https://lagnarok.online",
+      "httpPort": 5380,
+      "microGatePort": 20000,
+      "gameGatePort": 33100,
+      "version": "official-140104",
+      "editable": false,
+      "custom": false
+    },
+    {
+      "id": "dawnro3",
+      "name": "DawnRO3 — The New Beginning",
+      "webBase": "https://dawnro3.com",
+      "httpPort": 5380,
+      "microGatePort": 20000,
+      "gameGatePort": 33100,
+      "version": "Genesis (RO3Emu)",
+      "editable": true,
+      "custom": false
+    }
+  ]
+}
