@@ -39,6 +39,7 @@ namespace Ro3Ios.Editor
                 : iOSSdkVersion.DeviceSDK;
             Debug.Log($"[Ro3Ios.Build] Building for iOS SDK: {PlayerSettings.iOS.sdkVersion}");
             PlayerSettings.iOS.targetOSVersionString = "14.0";
+            PlayerSettings.iOS.allowHTTPDownload = true;
             PlayerSettings.iOS.locationUsageDescription = "Location required for game regional servers";
             PlayerSettings.iOS.cameraUsageDescription = "Camera used for profile photos";
             PlayerSettings.iOS.microphoneUsageDescription = "Microphone used for voice chat";

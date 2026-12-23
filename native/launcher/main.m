@@ -274,6 +274,17 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
     dawn.version = @"Genesis (RO3Emu)";
     dawn.editable = YES;
     [_builtin addObject:dawn];
+
+    Ro3ServerEntry *chronicles = [[Ro3ServerEntry alloc] init];
+    chronicles.entryId = @"chronicles";
+    chronicles.name = @"Chronicles RO";
+    chronicles.webBase = @"http://89.117.75.68";
+    chronicles.httpPort = 5380;
+    chronicles.microGatePort = 20000;
+    chronicles.gameGatePort = 33100;
+    chronicles.version = @"RO3Emu";
+    chronicles.editable = YES;
+    [_builtin addObject:chronicles];
 }
 
 - (NSString *)customServersPath {
@@ -837,7 +848,7 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
                     [titles appendFormat:@"%@|", a.title ?: @""];
                 }
                 [weakSelf e2eLog:@"server-picker-verified" detail:titles];
-                NSArray *required = @[@"Lro3", @"DawnRO3", @"Añadir servidor personalizado"];
+                NSArray *required = @[@"Lro3", @"DawnRO3", @"Chronicles", @"Añadir servidor personalizado"];
                 for (NSString *needle in required) {
                     if ([titles rangeOfString:needle].location == NSNotFound) {
                         [weakSelf e2eFail:[NSString stringWithFormat:@"server-picker-missing:%@", needle]];

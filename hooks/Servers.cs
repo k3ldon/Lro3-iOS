@@ -47,6 +47,7 @@ namespace Ro3Ios.Hooks
         private const string CustomFileName = "custom-servers.json";
         private const string Lro3Id = "lro3";
         private const string DawnId = "dawnro3";
+        private const string ChroniclesId = "chronicles";
 
         static readonly object _lock = new object();
         static List<ServerEntry> _builtin;
@@ -260,6 +261,18 @@ namespace Ro3Ios.Hooks
                     microGatePort = 20000,
                     gameGatePort = 33100,
                     version = "Genesis (RO3Emu)",
+                    editable = true,
+                    custom = false
+                },
+                new ServerEntry
+                {
+                    id = ChroniclesId,
+                    name = "Chronicles RO",
+                    webBase = "http://89.117.75.68",
+                    httpPort = 5380,
+                    microGatePort = 20000,
+                    gameGatePort = 33100,
+                    version = "RO3Emu",
                     editable = true,
                     custom = false
                 }

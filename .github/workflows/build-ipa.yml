@@ -232,6 +232,7 @@ jobs:
           echo "== Enable iTunes/Files file sharing so Documents (persistentDataPath) is readable over USB =="
           plutil -replace UIFileSharingEnabled -bool true Unity-iPhone/Info.plist || true
           plutil -replace LSSupportsOpeningDocumentsInPlace -bool true Unity-iPhone/Info.plist || true
+          plutil -replace NSAppTransportSecurity -xml '<dict><key>NSAllowsArbitraryLoads</key><true/></dict>' Unity-iPhone/Info.plist || true
 
           echo "== Compiling Unity-iPhone with xcodebuild..."
           xcodebuild -project Unity-iPhone.xcodeproj \
@@ -263,6 +264,7 @@ jobs:
           plutil -replace CFBundleShortVersionString -string "${{ env.APP_VERSION }}" "$APP_DIR/Info.plist" || true
           plutil -replace UIFileSharingEnabled -bool true "$APP_DIR/Info.plist"
           plutil -replace LSSupportsOpeningDocumentsInPlace -bool true "$APP_DIR/Info.plist"
+          plutil -replace NSAppTransportSecurity -xml '<dict><key>NSAllowsArbitraryLoads</key><true/></dict>' "$APP_DIR/Info.plist"
 
           zip -r9 Lro3-iOS.ipa Payload/
           ls -lh Lro3-iOS.ipa

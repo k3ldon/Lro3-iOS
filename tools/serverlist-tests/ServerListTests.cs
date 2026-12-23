@@ -72,6 +72,19 @@ public sealed class ServerListTests
     }
 
     [Fact]
+    public void ChroniclesEntryIsCompleteAndResolvesHttpPort()
+    {
+        using var doc = LoadBuiltin();
+        var chronicles = doc.RootElement.GetProperty("servers").EnumerateArray().First(s => s.GetProperty("id").GetString() == "chronicles");
+        var e = Parse(chronicles);
+        Assert.Equal("Chronicles RO", e.Name);
+        Assert.Equal("http://89.117.75.68", e.WebBase);
+        Assert.Equal("http://89.117.75.68:5380", ServerEndpoints.ResolveWebBase(e.WebBase, e.Http));
+        Assert.All(new[] { e.Http, e.Micro, e.Game }, p => Assert.True(PortIsValid(p)));
+        Assert.True(e.Editable);
+    }
+
+    [Fact]
     public void AllEntriesHaveValidIdsHostsAndPorts()
     {
         using var doc = LoadBuiltin();
@@ -80,7 +93,9 @@ public sealed class ServerListTests
             var e = Parse(s);
             Assert.False(string.IsNullOrWhiteSpace(e.Id));
             Assert.False(string.IsNullOrWhiteSpace(e.Name));
-            Assert.StartsWith("https://", e.WebBase);
+            Assert.True(Uri.TryCreate(e.WebBase, UriKind.Absolute, out var uri) &&
+                        (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp),
+                        $"unexpected scheme for {e.Id}: {e.WebBase}");
             Assert.All(new[] { e.Http, e.Micro, e.Game }, p => Assert.True(PortIsValid(p)));
         }
     }

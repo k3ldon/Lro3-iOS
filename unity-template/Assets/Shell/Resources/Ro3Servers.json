@@ -21,6 +21,17 @@
       "version": "Genesis (RO3Emu)",
       "editable": true,
       "custom": false
+    },
+    {
+      "id": "chronicles",
+      "name": "Chronicles RO",
+      "webBase": "http://89.117.75.68",
+      "httpPort": 5380,
+      "microGatePort": 20000,
+      "gameGatePort": 33100,
+      "version": "RO3Emu",
+      "editable": true,
+      "custom": false
     }
   ]
 }
