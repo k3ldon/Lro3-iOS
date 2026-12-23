@@ -1,5 +1,7 @@
 # Lro3-iOS — Port Nativo de Ragnarok Online 3 para iOS (ARM64 / Metal)
 
+🌐 **Idioma:** Español | [English](README.en.md)
+
 Port del cliente PC de **Ragnarok Online 3 (Lagnarök 3)** a **Apple iOS / iPadOS** compilado con **Unity 2022.3.62f3 IL2CPP (ARM64)** + **Apple Metal** y empaquetado como `.ipa` instalable vía **Sideloadly / AltStore / SideStore / TrollStore**.
 
 > **Estado actual (`v1.0.90` — Multi-servidor universal, audio Wwise nativo, `Prefetch`, y mundo abierto verificado en iPhone):**
