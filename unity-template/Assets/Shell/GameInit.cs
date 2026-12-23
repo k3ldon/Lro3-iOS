@@ -54,6 +54,7 @@ namespace Ro3Ios.Shell
             InitTextMeshPro();
             InitUIAnimationSettings();
             ShaderFixer.Install();
+            Ro3Ios.Hooks.ServerPickerOverlay.Install();
 
             var eventSystem = Type.GetType("UnityEngine.EventSystems.EventSystem, UnityEngine.UI");
             var inputModule = Type.GetType("UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem")

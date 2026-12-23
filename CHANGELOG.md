@@ -9,6 +9,9 @@ Historial de hitos clave hasta el primer build jugable en el mundo (**v1.0.59**)
   - `MetaSDKUtil.Obf_yfA`, `GMTManager` y `Obf_dI` (`serverlist.json`, `notice-list`, `notice-detail`, `/gift-card/use/v2`) ahora siguen dinámicamente a `Servers.WebBase` (y `httpPort`).
   - `HappyEngineClient`, `GateConnector` y `GameClient.SetCrossGateList` aplican resolución de hosts loopback detrás de proxy y overrides de `microGatePort` / `gameGatePort`; `Obf_DI.Obf_YKD` y `KcpClient.ConnectAsync` resuelven nombres de dominio vía DNS (`Servers.ResolveIpAddress`) además de IPv4 literal.
   - `hooks/Auth.cs` aísla `_gateKeyServerBase` y tokens guardados (`ro3ios_web_server`) por servidor; el launcher (`checkServerStatus`) consulta estado en vivo para cualquier servidor compatible.
+- **Selector de servidores visible en launcher y Login de Unity (`native/launcher/main.m`, `hooks/ServerPickerOverlay.cs`)**:
+  - El launcher ahora muestra un chip **`Cambiar ▾`** visible arriba y reemplaza el salto inmediato de `0.3s` por una cuenta regresiva cancelable de `4s` (cualquier toque en servidor/idioma/avisos detiene el arranque automático).
+  - Nueva píldora flotante **`Servidor: … ▾`** en la pantalla de Login dentro de Unity (`UI_Sys_LoginPanel`) para elegir, editar puertos o añadir servidores personalizados sin salir de la app; se oculta automáticamente al avanzar del login.
 - **Caché de `Ro3Emu.CustomContent` y datos `ro3emu/` escribibles en iOS**:
   - Redirigidas las lecturas de `Application.dataPath` dentro de `Ro3Emu.ClientHooks` hacia `Paths.ClientHooksDataPath()` (`Documents/ro3_Data`) para evitar el error `Access to path '.../LagnarokRO3.app/ro3emu' is denied` al guardar `custom-content.json`.
 

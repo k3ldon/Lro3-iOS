@@ -361,9 +361,9 @@ namespace Ro3Ios.Hooks
 
         private static IEnumerator ShowBannerCoroutine(string text)
         {
-            var go = CreateUiCanvas("Ro3AuthNotice", out var root);
-            var card = MakePanel(root, new Vector2(680, 96), new Vector2(0, 260), new Color(0.08f, 0.09f, 0.14f, 0.94f));
-            var txt = MakeText(card, "Msg", text, 24, Color.white, TextAlignmentOptions.Center, new Vector2(640, 76), Vector2.zero);
+            var go = OverlayUi.CreateUiCanvas("Ro3AuthNotice", 30000, out var root);
+            var card = OverlayUi.MakePanel(root, "Panel", new Vector2(680, 96), new Vector2(0, 260), new Color(0.08f, 0.09f, 0.14f, 0.94f));
+            OverlayUi.MakeText(card, "Msg", text, 24, Color.white, TextAlignmentOptions.Center, new Vector2(640, 76), Vector2.zero);
             yield return new WaitForSecondsRealtime(5.5f);
             if (go != null) UnityEngine.Object.Destroy(go);
         }
@@ -397,25 +397,26 @@ namespace Ro3Ios.Hooks
             {
                 _ = null;
                 __ = null;
-                var canvasGo = CreateUiCanvas("Ro3TwoFaModal", out var root);
+                var canvasGo = OverlayUi.CreateUiCanvas("Ro3TwoFaModal", 30000, out var root);
                 var modal = canvasGo.AddComponent<TwoFaModal>();
 
-                var dim = MakePanel(root, new Vector2(4000, 4000), Vector2.zero, new Color(0f, 0f, 0f, 0.65f));
+                OverlayUi.MakePanel(root, "Dim", new Vector2(4000, 4000), Vector2.zero, new Color(0f, 0f, 0f, 0.65f));
 
-                var card = MakePanel(root, new Vector2(540, 340), Vector2.zero, new Color(0.11f, 0.12f, 0.17f, 0.98f));
-                MakeText(card, "Title", "Autenticación 2FA (" + account + ")", 28, new Color(1f, 0.88f, 0.55f, 1f),
+                var card = OverlayUi.MakePanel(root, "Card", new Vector2(540, 340), Vector2.zero, new Color(0.11f, 0.12f, 0.17f, 0.98f));
+                OverlayUi.MakeText(card, "Title", "Autenticación 2FA (" + account + ")", 28, new Color(1f, 0.88f, 0.55f, 1f),
                     TextAlignmentOptions.Center, new Vector2(480, 42), new Vector2(0, 120));
 
                 string sub = string.IsNullOrEmpty(subtitle) ? "Introduce tu código de 6 dígitos de Google Authenticator" : subtitle;
-                MakeText(card, "Sub", sub, 20, new Color(0.85f, 0.88f, 0.94f, 1f),
+                OverlayUi.MakeText(card, "Sub", sub, 20, new Color(0.85f, 0.88f, 0.94f, 1f),
                     TextAlignmentOptions.Center, new Vector2(480, 44), new Vector2(0, 72));
 
-                modal._input = MakeInput(card, new Vector2(360, 58), new Vector2(0, 10));
-                modal._status = MakeText(card, "Status", "", 19, new Color(1f, 0.45f, 0.45f, 1f),
+                modal._input = OverlayUi.MakeInput(card, "000000", 30f, new Vector2(360, 58), new Vector2(0, 10),
+                    TMP_InputField.ContentType.IntegerNumber, 8, TextAlignmentOptions.Center);
+                modal._status = OverlayUi.MakeText(card, "Status", "", 19, new Color(1f, 0.45f, 0.45f, 1f),
                     TextAlignmentOptions.Center, new Vector2(480, 32), new Vector2(0, -45));
 
-                modal._cancelBtn = MakeButton(card, "Cancelar", new Vector2(180, 54), new Vector2(-110, -110), new Color(0.28f, 0.30f, 0.36f, 1f));
-                modal._submitBtn = MakeButton(card, "Verificar", new Vector2(200, 54), new Vector2(110, -110), new Color(0.82f, 0.62f, 0.22f, 1f));
+                modal._cancelBtn = OverlayUi.MakeButton(card, "Cancelar", new Vector2(180, 54), new Vector2(-110, -110), new Color(0.28f, 0.30f, 0.36f, 1f));
+                modal._submitBtn = OverlayUi.MakeButton(card, "Verificar", new Vector2(200, 54), new Vector2(110, -110), new Color(0.82f, 0.62f, 0.22f, 1f));
 
                 modal._cancelBtn.onClick.AddListener(() => modal.CancelHandler?.Invoke());
                 modal._submitBtn.onClick.AddListener(() =>
@@ -448,105 +449,6 @@ namespace Ro3Ios.Hooks
             {
                 Destroy(gameObject);
             }
-        }
-
-        private static GameObject CreateUiCanvas(string name, out RectTransform root)
-        {
-            var go = new GameObject(name);
-            UnityEngine.Object.DontDestroyOnLoad(go);
-            var canvas = go.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 30000;
-            var scaler = go.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
-            go.AddComponent<GraphicRaycaster>();
-            root = go.GetComponent<RectTransform>();
-            return go;
-        }
-
-        private static RectTransform MakePanel(RectTransform parent, Vector2 size, Vector2 pos, Color color)
-        {
-            var go = new GameObject("Panel", typeof(RectTransform));
-            var rt = (RectTransform)go.transform;
-            rt.SetParent(parent, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = size;
-            rt.anchoredPosition = pos;
-            var img = go.AddComponent<Image>();
-            img.color = color;
-            return rt;
-        }
-
-        private static TMP_Text FindGameTmpFont()
-        {
-            return Resources.FindObjectsOfTypeAll<TMP_Text>().FirstOrDefault(t => t != null && t.font != null);
-        }
-
-        private static TextMeshProUGUI MakeText(RectTransform parent, string name, string text, float size, Color color, TextAlignmentOptions align, Vector2 box, Vector2 pos)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            var rt = (RectTransform)go.transform;
-            rt.SetParent(parent, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = box;
-            rt.anchoredPosition = pos;
-            var t = go.AddComponent<TextMeshProUGUI>();
-            var sample = FindGameTmpFont();
-            if (sample != null)
-            {
-                t.font = sample.font;
-                t.fontSharedMaterial = sample.fontSharedMaterial;
-            }
-            t.text = text;
-            t.fontSize = size;
-            t.color = color;
-            t.alignment = align;
-            t.raycastTarget = false;
-            return t;
-        }
-
-        private static TMP_InputField MakeInput(RectTransform parent, Vector2 size, Vector2 pos)
-        {
-            var box = MakePanel(parent, size, pos, new Color(0.05f, 0.06f, 0.09f, 1f));
-
-            var vpGo = new GameObject("Viewport", typeof(RectTransform));
-            var vp = (RectTransform)vpGo.transform;
-            vp.SetParent(box, false);
-            vp.anchorMin = Vector2.zero;
-            vp.anchorMax = Vector2.one;
-            vp.offsetMin = new Vector2(14, 6);
-            vp.offsetMax = new Vector2(-14, -6);
-            vpGo.AddComponent<RectMask2D>();
-
-            var ph = MakeText(vp, "Placeholder", "000000", 28, new Color(1f, 1f, 1f, 0.35f), TextAlignmentOptions.Center, size, Vector2.zero);
-            ph.rectTransform.anchorMin = Vector2.zero; ph.rectTransform.anchorMax = Vector2.one; ph.rectTransform.sizeDelta = Vector2.zero;
-
-            var txt = MakeText(vp, "Text", "", 30, Color.white, TextAlignmentOptions.Center, size, Vector2.zero);
-            txt.rectTransform.anchorMin = Vector2.zero; txt.rectTransform.anchorMax = Vector2.one; txt.rectTransform.sizeDelta = Vector2.zero;
-
-            var input = box.gameObject.AddComponent<TMP_InputField>();
-            input.textViewport = vp;
-            input.textComponent = txt;
-            input.placeholder = ph;
-            if (txt.font != null) input.fontAsset = txt.font;
-            input.contentType = TMP_InputField.ContentType.IntegerNumber;
-            input.characterLimit = 8;
-            input.caretColor = Color.white;
-            input.selectionColor = new Color(0.4f, 0.6f, 1f, 0.4f);
-            return input;
-        }
-
-        private static Button MakeButton(RectTransform parent, string label, Vector2 size, Vector2 pos, Color bg)
-        {
-            var rt = MakePanel(parent, size, pos, bg);
-            var btn = rt.gameObject.AddComponent<Button>();
-            btn.targetGraphic = rt.GetComponent<Image>();
-            MakeText(rt, "Label", label, 24, Color.white, TextAlignmentOptions.Center, size, Vector2.zero);
-            return btn;
         }
     }
 }

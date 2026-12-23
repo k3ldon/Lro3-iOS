@@ -88,6 +88,10 @@ static UnityFramework* UnityFrameworkLoad(void) {
 @property (assign, nonatomic) double totalBytes;
 @property (strong, nonatomic) NSTimer *downloadTimer;
 @property (strong, nonatomic) UIImpactFeedbackGenerator *hapticFeedback;
+@property (strong, nonatomic) NSTimer *autoLaunchTimer;
+@property (assign, nonatomic) NSInteger autoLaunchRemaining;
+@property (assign, nonatomic) BOOL autoLaunchCancelled;
+- (NSString *)effectiveWebBase;
 @end
 
 #pragma mark - Server Selection Model
@@ -397,6 +401,7 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
 - (void)presentServerEditor:(Ro3ServerEntry *)entry isNew:(BOOL)isNew;
 - (void)refreshServerLabel;
 - (void)presentServerInfoAlert;
+- (void)cancelAutoLaunch;
 @end
 
 @interface AppDelegate (E2E)
@@ -474,13 +479,17 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
     topBar.contentView.userInteractionEnabled = YES;
     [vc.view addSubview:topBar];
 
-    // Server Info Button (Tappable)
+    // Server Info / Selector Button (Tappable pill)
+    CGFloat serverBtnWidth = MAX(180.0, topBar.bounds.size.width - 84.0);
     UIButton *serverBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-    serverBtn.frame = CGRectMake(10, 0, 220, 44);
+    serverBtn.frame = CGRectMake(8, 5, serverBtnWidth, 34);
+    serverBtn.backgroundColor = [UIColor colorWithRed:2/255.0 green:132/255.0 blue:199/255.0 alpha:0.10];
+    serverBtn.layer.cornerRadius = 11;
+    serverBtn.layer.masksToBounds = YES;
     [serverBtn addTarget:self action:@selector(handleServerInfoTapped) forControlEvents:UIControlEventTouchUpInside];
     [topBar.contentView addSubview:serverBtn];
 
-    UIView *pulseDot = [[UIView alloc] initWithFrame:CGRectMake(4, 18, 8, 8)];
+    UIView *pulseDot = [[UIView alloc] initWithFrame:CGRectMake(8, 13, 8, 8)];
     pulseDot.backgroundColor = [UIColor colorWithRed:16/255.0 green:185/255.0 blue:129/255.0 alpha:1.0];
     pulseDot.layer.cornerRadius = 4;
     pulseDot.layer.shadowColor = [UIColor colorWithRed:16/255.0 green:185/255.0 blue:129/255.0 alpha:1.0].CGColor;
@@ -488,7 +497,14 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
     pulseDot.layer.shadowOpacity = 0.8;
     [serverBtn addSubview:pulseDot];
 
-    self.serverStatusLabel = [[UILabel alloc] initWithFrame:CGRectMake(18, 0, 195, 44)];
+    UILabel *serverChevron = [[UILabel alloc] initWithFrame:CGRectMake(serverBtnWidth - 68, 0, 62, 34)];
+    serverChevron.text = @"Cambiar ▾";
+    serverChevron.textAlignment = NSTextAlignmentRight;
+    serverChevron.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightBold];
+    serverChevron.textColor = [UIColor colorWithRed:2/255.0 green:132/255.0 blue:199/255.0 alpha:1.0];
+    [serverBtn addSubview:serverChevron];
+
+    self.serverStatusLabel = [[UILabel alloc] initWithFrame:CGRectMake(22, 0, serverBtnWidth - 92, 34)];
     self.serverStatusLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
     self.serverStatusLabel.textColor = [UIColor colorWithRed:30/255.0 green:45/255.0 blue:61/255.0 alpha:1.0];
     [self refreshServerLabel];
@@ -699,15 +715,16 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
     if (E2EAutoEnabled()) {
         [self runE2EAuto];
     } else {
-        // Direct launch: enter game/server automatically without requiring button press.
-        // A brief 0.3s delay allows UIKit to establish key window presentation before UnityFramework initializes.
-        self.statusStageLabel.text = @"✦ Conectando con servidor de Midgard…";
-        [self.playButton setTitle:@"⚔️  INICIANDO MIDGARD…" forState:UIControlStateNormal];
-        self.playButton.backgroundColor = [UIColor colorWithRed:16/255.0 green:185/255.0 blue:129/255.0 alpha:1.0];
-
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [self handlePlayTapped];
-        });
+        // Cancelable 4s countdown: lets the player tap the top server selector pill
+        // to switch/configure servers before UnityFramework covers the screen.
+        self.autoLaunchCancelled = NO;
+        self.autoLaunchRemaining = 4;
+        [self updateAutoLaunchUi];
+        self.autoLaunchTimer = [NSTimer scheduledTimerWithTimeInterval:1.0
+                                                                target:self
+                                                              selector:@selector(handleAutoLaunchTick)
+                                                              userInfo:nil
+                                                               repeats:YES];
     }
 
     return YES;
@@ -1054,7 +1071,48 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
 
 #pragma mark - Game Launch Handler
 
+- (void)updateAutoLaunchUi {
+    Ro3ServerEntry *entry = [Ro3ServerStore shared].selected;
+    NSString *srvName = entry.name ?: @"Lro3";
+    self.statusStageLabel.text = [NSString stringWithFormat:@"✦ Entrando en %@ (%lds)…", srvName, (long)self.autoLaunchRemaining];
+    self.statsRateLabel.text = @"Toca Cambiar ▾ arriba para elegir servidor";
+    [self.playButton setTitle:[NSString stringWithFormat:@"▶  JUGAR AHORA (%lds)", (long)self.autoLaunchRemaining] forState:UIControlStateNormal];
+}
+
+- (void)handleAutoLaunchTick {
+    if (self.autoLaunchCancelled || (self.ufw && [self.ufw appController])) {
+        [self cancelAutoLaunch];
+        return;
+    }
+    self.autoLaunchRemaining -= 1;
+    if (self.autoLaunchRemaining <= 0) {
+        [self.autoLaunchTimer invalidate];
+        self.autoLaunchTimer = nil;
+        [self handlePlayTapped];
+        return;
+    }
+    [self updateAutoLaunchUi];
+}
+
+- (void)cancelAutoLaunch {
+    if (self.autoLaunchTimer) {
+        [self.autoLaunchTimer invalidate];
+        self.autoLaunchTimer = nil;
+    }
+    if (!self.autoLaunchCancelled) {
+        self.autoLaunchCancelled = YES;
+        self.statusStageLabel.text = @"✦ Listo para iniciar";
+        self.statsRateLabel.text = @"Recursos listos";
+        [self refreshLanguageStrings];
+    }
+}
+
 - (void)handlePlayTapped {
+    if (self.autoLaunchTimer) {
+        [self.autoLaunchTimer invalidate];
+        self.autoLaunchTimer = nil;
+    }
+    self.autoLaunchCancelled = YES;
     if (self.ufw && [self.ufw appController]) {
         return;
     }
@@ -1128,6 +1186,7 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
 #pragma mark - Button Actions
 
 - (void)handleServerInfoTapped {
+    [self cancelAutoLaunch];
     [self.hapticFeedback impactOccurred];
     [self presentServerPicker];
 }
@@ -1282,6 +1341,7 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
 }
 
 - (void)handleLangTapped {
+    [self cancelAutoLaunch];
     [self.hapticFeedback impactOccurred];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Seleccionar Idioma"
                                                                    message:nil
@@ -1326,6 +1386,7 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
 }
 
 - (void)handleNewsTapped:(UIButton *)sender {
+    [self cancelAutoLaunch];
     [self.hapticFeedback impactOccurred];
     NSString *title = @"";
     NSString *msg = @"";
@@ -1347,6 +1408,7 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
 }
 
 - (void)handleRepairTapped {
+    [self cancelAutoLaunch];
     [self.hapticFeedback impactOccurred];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"🔧 Reparación de Archivos"
                                                                    message:@"¿Deseas verificar la integridad SHA-256 de los recursos locales en tu iPhone y re-sincronizar los chunks dañados?"
