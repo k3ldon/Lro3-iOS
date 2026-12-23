@@ -24,6 +24,7 @@ var windowsDll = new Regex(@"^(kernel32|user32|imm32|winmm|advapi32|gdi32|shell3
 
 using var hooks = AssemblyDefinition.ReadAssembly(hooksPath);
 var streamingAssets = hooks.MainModule.GetType("Ro3Ios.Hooks.Paths").Methods.Single(m => m.Name == "StreamingAssets");
+var clientHooksDataPath = hooks.MainModule.GetType("Ro3Ios.Hooks.Paths").Methods.Single(m => m.Name == "ClientHooksDataPath");
 var bundleHooks = hooks.MainModule.GetType("Ro3Ios.Hooks.Bundles").Methods.Where(m => m.Name.StartsWith("LoadFromFile")).ToList();
 var shaderFind = hooks.MainModule.GetType("Ro3Ios.Hooks.Shaders").Methods.Single(m => m.Name == "Find");
 var materialCreate = hooks.MainModule.GetType("Ro3Ios.Hooks.Materials").Methods.Single(m => m.Name == "Create");
@@ -726,15 +727,25 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
             if (asm.Name.Name == "Ro3Emu.ClientHooks" && method.HasBody)
             {
                 // Redirect ClientHooks logging to a dedup sink, collapsing per-second repeats
-                // ([Ro3Emu.LuaPatches] NRE each tick, CustomAssets body requests, ResourceProbe, ...).
+                // ([Ro3Emu.LuaPatches] NRE each tick, CustomAssets body requests, ResourceProbe, ...),
+                // and point Application.dataPath lookups (ro3emu/custom-content.json, hats, palette,
+                // controller.ini) to writable persistentDataPath/ro3_Data instead of read-only .app.
                 foreach (var inst in method.Body.Instructions.ToList())
                 {
-                    if (inst.OpCode == OpCodes.Call && inst.Operand is MethodReference mr
-                        && mr.DeclaringType.FullName == "UnityEngine.Debug"
-                        && (mr.Name == "Log" || mr.Name == "LogWarning"))
+                    if (inst.OpCode == OpCodes.Call && inst.Operand is MethodReference mr)
                     {
-                        inst.Operand = asm.MainModule.ImportReference(logsOnce);
-                        platformChecks++;
+                        if (mr.DeclaringType.FullName == "UnityEngine.Debug"
+                            && (mr.Name == "Log" || mr.Name == "LogWarning"))
+                        {
+                            inst.Operand = asm.MainModule.ImportReference(logsOnce);
+                            platformChecks++;
+                        }
+                        else if (mr.DeclaringType.FullName == "UnityEngine.Application"
+                            && mr.Name == "get_dataPath")
+                        {
+                            inst.Operand = asm.MainModule.ImportReference(clientHooksDataPath);
+                            platformChecks++;
+                        }
                     }
                 }
             }

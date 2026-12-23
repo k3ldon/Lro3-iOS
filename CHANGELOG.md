@@ -2,6 +2,16 @@
 
 Historial de hitos clave hasta el primer build jugable en el mundo (**v1.0.59**).
 
+## [v1.0.90] — 2026-12-23 (Enrutamiento Universal Multi-Servidor + Caché `ro3emu` escribible)
+### Corregido / Mejorado
+- **Enrutamiento completo multi-servidor (`hooks/ServerEndpoints.cs`, `hooks/Servers.cs`, `tools/IosPatch.cs`)**:
+  - Precedencia corregida para que overrides guardados en `Documents/custom-servers.json` tengan prioridad sobre entradas embebidas con el mismo `id` (`dawnro3`), tanto en el launcher (`native/launcher/main.m`) como en Unity (`hooks/Servers.cs`).
+  - `MetaSDKUtil.Obf_yfA`, `GMTManager` y `Obf_dI` (`serverlist.json`, `notice-list`, `notice-detail`, `/gift-card/use/v2`) ahora siguen dinámicamente a `Servers.WebBase` (y `httpPort`).
+  - `HappyEngineClient`, `GateConnector` y `GameClient.SetCrossGateList` aplican resolución de hosts loopback detrás de proxy y overrides de `microGatePort` / `gameGatePort`; `Obf_DI.Obf_YKD` y `KcpClient.ConnectAsync` resuelven nombres de dominio vía DNS (`Servers.ResolveIpAddress`) además de IPv4 literal.
+  - `hooks/Auth.cs` aísla `_gateKeyServerBase` y tokens guardados (`ro3ios_web_server`) por servidor; el launcher (`checkServerStatus`) consulta estado en vivo para cualquier servidor compatible.
+- **Caché de `Ro3Emu.CustomContent` y datos `ro3emu/` escribibles en iOS**:
+  - Redirigidas las lecturas de `Application.dataPath` dentro de `Ro3Emu.ClientHooks` hacia `Paths.ClientHooksDataPath()` (`Documents/ro3_Data`) para evitar el error `Access to path '.../LagnarokRO3.app/ro3emu' is denied` al guardar `custom-content.json`.
+
 ## [v1.0.89] — 2026-12-20 (Selector de Servidores)
 ### Añadido
 - **Selector de servidores en el launcher** (`native/launcher/main.m`): la barra superior de servidor abre una hoja con la lista embebida (**Lro3** — `lagnarok.online` por defecto, **DawnRO3** — `dawnro3.com` con puertos editables) y la opción de añadir servidores personalizados (host + puertos HTTP/MicroGate/GameGate) guardados en `Documents/custom-servers.json`. Selección persistida en `UserDefaults` (`ro3ios_selected_server`).

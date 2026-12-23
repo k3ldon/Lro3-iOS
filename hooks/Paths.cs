@@ -30,4 +30,6 @@ public static class Paths
     }
 
     public static string Documents() => Application.persistentDataPath;
+
+    public static string ClientHooksDataPath() => Path.Combine(Application.persistentDataPath, "ro3_Data");
 }
