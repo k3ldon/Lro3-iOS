@@ -112,7 +112,7 @@ jobs:
   build-ipa:
     name: Build IPA with Xcode
     needs: [ export-xcode ]
-    runs-on: macos-latest
+    runs-on: macos-14
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
