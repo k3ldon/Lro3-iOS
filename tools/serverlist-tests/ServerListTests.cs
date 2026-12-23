@@ -1,4 +1,6 @@
+using System.Net;
 using System.Text.Json;
+using Ro3Ios.Hooks;
 
 namespace Ro3Ios.ServerList.Tests;
 
@@ -152,5 +154,74 @@ public sealed class ServerListTests
         {
             Assert.True(first.TryGetProperty(field, out _), $"builtin json missing field '{field}' expected by ServerEntry");
         }
+    }
+
+    [Theory]
+    [InlineData("https://lagnarok.online", 5380, "https://lagnarok.online")]
+    [InlineData("https://dawnro3.com/", 5380, "https://dawnro3.com")]
+    [InlineData("https://dawnro3.com", 8443, "https://dawnro3.com:8443")]
+    [InlineData("https://dawnro3.com:9443", 8443, "https://dawnro3.com:9443")]
+    [InlineData("http://192.168.1.50", 5380, "http://192.168.1.50:5380")]
+    [InlineData("http://192.168.1.50", 80, "http://192.168.1.50")]
+    [InlineData("custom.ro3.example", 5380, "https://custom.ro3.example")]
+    public void ResolveWebBaseHandlesTlsDefaultVsCustomHttpPorts(string raw, int httpPort, string expected)
+    {
+        Assert.Equal(expected, ServerEndpoints.ResolveWebBase(raw, httpPort));
+    }
+
+    [Fact]
+    public void AllowedHttpUrlsFollowSelectedServer()
+    {
+        const string dawn = "https://dawnro3.com";
+        Assert.True(ServerEndpoints.IsAllowedHttpGet(dawn, ServerEndpoints.ServerListUrl(dawn)));
+        Assert.True(ServerEndpoints.IsAllowedHttpGet(dawn, "https://dawnro3.com/notice-list?notice_type=3&language=en"));
+        Assert.True(ServerEndpoints.IsAllowedHttpGet(dawn, "https://dawnro3.com/notice-detail?id=1"));
+        Assert.False(ServerEndpoints.IsAllowedHttpGet(dawn, "https://lagnarok.online/notice-list?notice_type=3"));
+        Assert.False(ServerEndpoints.IsAllowedHttpGet(dawn, "https://dawnro3.com/notice-list#frag"));
+        Assert.False(ServerEndpoints.IsAllowedHttpGet(dawn, "https://dawnro3.com/other-endpoint"));
+
+        Assert.True(ServerEndpoints.IsAllowedRedemptionPost(dawn, "https://dawnro3.com/gift-card/use/v2"));
+        Assert.False(ServerEndpoints.IsAllowedRedemptionPost(dawn, "https://lagnarok.online/gift-card/use/v2"));
+    }
+
+    [Fact]
+    public void ResolveGateEndpointsAppliesCustomPortsAndRewritesLoopbackHost()
+    {
+        // Standard ports stay as server returned them (even if server uses non-default port) when configured port is default.
+        Assert.Equal(
+            new[] { "203.0.113.10:20555" },
+            ServerEndpoints.ResolveGateEndpoints(new[] { "203.0.113.10:20555" }, "dawnro3.com", 20000, 20000));
+
+        // Explicit custom port overrides server-returned port.
+        Assert.Equal(
+            new[] { "203.0.113.10:20001" },
+            ServerEndpoints.ResolveGateEndpoints(new[] { "203.0.113.10:20000" }, "dawnro3.com", 20001, 20000));
+
+        // Loopback host returned behind reverse proxy is rescued using selected WebHost.
+        string loopbackGate = IPAddress.Loopback + ":33100";
+        Assert.Equal(
+            new[] { "dawnro3.com:33101" },
+            ServerEndpoints.ResolveGateEndpoints(new[] { loopbackGate }, "dawnro3.com", 33101, 33100));
+
+        // Empty list falls back to WebHost + configured port.
+        Assert.Equal(
+            new[] { "dawnro3.com:33100" },
+            ServerEndpoints.ResolveGateEndpoints(Array.Empty<string>(), "dawnro3.com", 33100, 33100));
+    }
+
+    [Fact]
+    public void TrySplitHostPortHandlesIpv4HostnameAndIpv6()
+    {
+        Assert.True(ServerEndpoints.TrySplitHostPort("192.168.1.2:33100", out var h1, out var p1));
+        Assert.Equal("192.168.1.2", h1);
+        Assert.Equal(33100, p1);
+
+        Assert.True(ServerEndpoints.TrySplitHostPort("dawnro3.com:20000", out var h2, out var p2));
+        Assert.Equal("dawnro3.com", h2);
+        Assert.Equal(20000, p2);
+
+        Assert.True(ServerEndpoints.TrySplitHostPort("[2001:db8::1]:33100", out var h3, out var p3));
+        Assert.Equal("2001:db8::1", h3);
+        Assert.Equal(33100, p3);
     }
 }

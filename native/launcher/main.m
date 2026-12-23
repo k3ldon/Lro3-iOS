@@ -107,6 +107,7 @@ typedef NS_ENUM(NSInteger, ServerKind) {
 @property (strong, nonatomic) NSString *version;
 @property (assign, nonatomic) BOOL editable;
 @property (assign, nonatomic) ServerKind kind;
+- (NSString *)effectiveWebBase;
 @end
 
 @implementation Ro3ServerEntry
@@ -120,6 +121,27 @@ typedef NS_ENUM(NSInteger, ServerKind) {
         _kind = ServerKindBuiltin;
     }
     return self;
+}
+
+- (NSString *)effectiveWebBase {
+    NSString *trimmed = [(self.webBase ?: @"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    while ([trimmed hasSuffix:@"/"]) {
+        trimmed = [trimmed substringToIndex:trimmed.length - 1];
+    }
+    if (trimmed.length == 0) return @"https://lagnarok.online";
+    if (![trimmed hasPrefix:@"http://"] && ![trimmed hasPrefix:@"https://"]) {
+        trimmed = [@"https://" stringByAppendingString:trimmed];
+    }
+    NSURLComponents *comp = [NSURLComponents componentsWithString:trimmed];
+    if (!comp || !comp.host) return trimmed;
+    if (!comp.port && self.httpPort >= 1 && self.httpPort <= 65535) {
+        BOOL isHttp = [comp.scheme caseInsensitiveCompare:@"http"] == NSOrderedSame;
+        BOOL isHttps = [comp.scheme caseInsensitiveCompare:@"https"] == NSOrderedSame;
+        if ((isHttp && self.httpPort != 80) || (isHttps && self.httpPort != 5380 && self.httpPort != 443)) {
+            comp.port = @(self.httpPort);
+        }
+    }
+    return comp.string ?: trimmed;
 }
 
 + (BOOL)portIsValid:(NSInteger)port {
@@ -297,11 +319,36 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
 }
 
 - (NSArray<Ro3ServerEntry *> *)allServers {
-    return [_builtin arrayByAddingObjectsFromArray:_custom];
+    NSMutableArray<Ro3ServerEntry *> *merged = [NSMutableArray arrayWithCapacity:_builtin.count + _custom.count];
+    NSMutableSet<NSString *> *overridden = [NSMutableSet set];
+    for (Ro3ServerEntry *b in _builtin) {
+        Ro3ServerEntry *override = nil;
+        for (Ro3ServerEntry *c in _custom) {
+            if ([c.entryId isEqualToString:b.entryId]) {
+                override = c;
+                break;
+            }
+        }
+        if (override) {
+            [merged addObject:override];
+            [overridden addObject:override.entryId];
+        } else {
+            [merged addObject:b];
+        }
+    }
+    for (Ro3ServerEntry *c in _custom) {
+        if (![overridden containsObject:c.entryId]) {
+            [merged addObject:c];
+        }
+    }
+    return merged;
 }
 
 - (Ro3ServerEntry *)findById:(NSString *)entryId {
-    for (Ro3ServerEntry *e in [self allServers]) {
+    for (Ro3ServerEntry *e in _custom) {
+        if ([e.entryId isEqualToString:entryId]) return e;
+    }
+    for (Ro3ServerEntry *e in _builtin) {
         if ([e.entryId isEqualToString:entryId]) return e;
     }
     return nil;
@@ -338,7 +385,8 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
         }
     }
     if ([_selected.entryId isEqualToString:entryId]) {
-        [self select:_builtin.firstObject];
+        Ro3ServerEntry *fallback = [self findById:entryId] ?: _builtin.firstObject;
+        if (fallback) [self select:fallback];
     }
 }
 
@@ -964,22 +1012,41 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
 - (void)checkServerStatus {
     Ro3ServerEntry *entry = [Ro3ServerStore shared].selected;
     if (!entry) return;
-    if (![entry.entryId isEqualToString:@"lro3"]) {
-        // Only Lro3 exposes a known live channel status endpoint.
-        self.serverStatusLabel.text = entry.name;
+    if ([entry.entryId isEqualToString:@"lro3"]) {
+        NSURL *url = [NSURL URLWithString:@"https://ro3.lagnarok.online/channels/live.json"];
+        if (!url) return;
+        NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (!error && data) {
+                    NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                    NSString *ver = json[@"version"] ?: @"live";
+                    self.serverStatusLabel.text = [NSString stringWithFormat:@"%@ (%@)", entry.name, ver];
+                } else {
+                    [self refreshServerLabel];
+                }
+            });
+        }];
+        [task resume];
         return;
     }
-    NSURL *url = [NSURL URLWithString:@"https://ro3.lagnarok.online/channels/live.json"];
-    if (!url) return;
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+
+    NSString *baseUrl = [entry effectiveWebBase];
+    NSURL *probeUrl = [NSURL URLWithString:[baseUrl stringByAppendingString:@"/serverlist/v2/168/serverlist.json?inline=true&force_refresh=true"]];
+    if (!probeUrl) {
+        [self refreshServerLabel];
+        return;
+    }
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:probeUrl completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!error && data) {
-                NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-                NSString *ver = json[@"version"] ?: @"live";
-                self.serverStatusLabel.text = [NSString stringWithFormat:@"%@ (%@)", entry.name, ver];
-            } else {
-                self.serverStatusLabel.text = entry.name;
+            NSInteger statusCode = [response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+            if (!error && data && statusCode >= 200 && statusCode < 300) {
+                id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                if ([json isKindOfClass:[NSDictionary class]]) {
+                    self.serverStatusLabel.text = [NSString stringWithFormat:@"%@ · Online", entry.name];
+                    return;
+                }
             }
+            [self refreshServerLabel];
         });
     }];
     [task resume];
@@ -1068,7 +1135,8 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
 - (void)refreshServerLabel {
     Ro3ServerEntry *entry = [Ro3ServerStore shared].selected;
     if (!entry) return;
-    NSString *host = [entry.webBase copy];
+    NSString *effective = [entry effectiveWebBase];
+    NSString *host = [effective copy];
     NSRange schemeRange = [host rangeOfString:@"://"];
     if (schemeRange.location != NSNotFound) {
         host = [host substringFromIndex:schemeRange.location + 3];
@@ -1207,7 +1275,7 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
     Ro3ServerEntry *entry = [Ro3ServerStore shared].selected;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[@"✦ " stringByAppendingString:(entry.name ?: @"Servidor")]
                                                                     message:[NSString stringWithFormat:@"Estado: conexión vía %@\nPuertos: HTTP %ld · MicroGate %ld · GameGate %ld\nMotor Gráfico: Apple Metal ARM64",
-                                                                        entry.webBase ?: @"—", (long)entry.httpPort, (long)entry.microGatePort, (long)entry.gameGatePort]
+                                                                        [entry effectiveWebBase] ?: @"—", (long)entry.httpPort, (long)entry.microGatePort, (long)entry.gameGatePort]
                                                              preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Entendido" style:UIAlertActionStyleDefault handler:nil]];
     [self.window.rootViewController presentViewController:alert animated:YES completion:nil];

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using UnityEngine;
 
 namespace Ro3Ios.Hooks
@@ -71,18 +72,66 @@ namespace Ro3Ios.Hooks
             get
             {
                 var s = Selected;
-                return s != null ? s.webBase : "https://lagnarok.online";
+                return s != null
+                    ? ServerEndpoints.ResolveWebBase(s.webBase, s.httpPort)
+                    : ServerEndpoints.DefaultWebBase;
             }
         }
+
+        public static string WebHost => ServerEndpoints.ExtractHost(WebBase);
+
+        public static string GetWebBase() => WebBase;
+
+        public static string[] GetServerListUrls() => new[] { ServerEndpoints.ServerListUrl(WebBase) };
+
+        public static string GetStoreUrl() => ServerEndpoints.StoreUrl(WebBase);
+
+        public static bool IsAllowedHttpGet(string url) => ServerEndpoints.IsAllowedHttpGet(WebBase, url);
+
+        public static bool IsAllowedRedemptionPost(string url) => ServerEndpoints.IsAllowedRedemptionPost(WebBase, url);
+
+        public static string[] ResolveMicroGates(string[] gateList)
+        {
+            var s = Selected;
+            int port = s != null ? s.microGatePort : ServerEndpoints.DefaultMicroGatePort;
+            return ServerEndpoints.ResolveGateEndpoints(gateList, WebHost, port, ServerEndpoints.DefaultMicroGatePort);
+        }
+
+        public static string[] ResolveGameGates(string[] gateList)
+        {
+            var s = Selected;
+            int port = s != null ? s.gameGatePort : ServerEndpoints.DefaultGameGatePort;
+            return ServerEndpoints.ResolveGateEndpoints(gateList, WebHost, port, ServerEndpoints.DefaultGameGatePort);
+        }
+
+        public static IPAddress ResolveIpAddress(string hostOrIp) => ServerEndpoints.ResolveIpAddress(hostOrIp);
 
         public static IList<ServerEntry> All()
         {
             lock (_lock)
             {
                 EnsureLoaded();
-                var all = new List<ServerEntry>(_builtin);
-                all.AddRange(_custom);
-                return all;
+                var merged = new List<ServerEntry>(_builtin.Count + _custom.Count);
+                var overridden = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var b in _builtin)
+                {
+                    var customOverride = _custom.Find(c => c.id == b.id);
+                    if (customOverride != null)
+                    {
+                        merged.Add(customOverride);
+                        overridden.Add(customOverride.id);
+                    }
+                    else
+                    {
+                        merged.Add(b);
+                    }
+                }
+                foreach (var c in _custom)
+                {
+                    if (!overridden.Contains(c.id))
+                        merged.Add(c);
+                }
+                return merged;
             }
         }
 
@@ -91,7 +140,7 @@ namespace Ro3Ios.Hooks
             lock (_lock)
             {
                 EnsureLoaded();
-                return _builtin.Find(s => s.id == id) ?? _custom.Find(s => s.id == id);
+                return _custom.Find(s => s.id == id) ?? _builtin.Find(s => s.id == id);
             }
         }
 
@@ -100,7 +149,7 @@ namespace Ro3Ios.Hooks
             lock (_lock)
             {
                 EnsureLoaded();
-                var entry = _builtin.Find(s => s.id == id) ?? _custom.Find(s => s.id == id);
+                var entry = _custom.Find(s => s.id == id) ?? _builtin.Find(s => s.id == id);
                 if (entry == null) return;
                 _selected = entry;
                 PlayerPrefs.SetString(PrefSelected, entry.id);
@@ -165,7 +214,7 @@ namespace Ro3Ios.Hooks
                 SaveCustom();
                 if (_selected != null && _selected.id == id)
                 {
-                    _selected = _builtin.Count > 0 ? _builtin[0] : null;
+                    _selected = _builtin.Find(b => b.id == id) ?? (_builtin.Count > 0 ? _builtin[0] : null);
                     if (_selected != null) PlayerPrefs.SetString(PrefSelected, _selected.id);
                     PlayerPrefs.Save();
                 }
@@ -181,7 +230,7 @@ namespace Ro3Ios.Hooks
             _custom = LoadCustom();
 
             string selectedId = PlayerPrefs.GetString(PrefSelected, "");
-            var entry = _builtin.Find(s => s.id == selectedId) ?? _custom.Find(s => s.id == selectedId);
+            var entry = _custom.Find(s => s.id == selectedId) ?? _builtin.Find(s => s.id == selectedId);
             if (entry == null && _builtin.Count > 0) entry = _builtin[0];
             _selected = entry;
         }

@@ -14,6 +14,7 @@ namespace Ro3Ios.Hooks
         private static string ServerBase => Servers.WebBase;
         private const string PrefToken = "ro3ios_web_token";
         private const string PrefAccount = "ro3ios_web_account";
+        private const string PrefServer = "ro3ios_web_server";
         private const string DefaultGatePublicKeyPem =
             "-----BEGIN RSA PUBLIC KEY-----\n" +
             "MIIBCgKCAQEA+fpznUoI8qW6Dw5LC24Y2Iu/2tzYMVQc34kKcdz5rWFopYHHlPHp\n" +
@@ -26,7 +27,7 @@ namespace Ro3Ios.Hooks
 
         private static bool _pending;
         private static volatile string _gateKeyPem = DefaultGatePublicKeyPem;
-        private static bool _gateKeyFetched;
+        private static string _gateKeyServerBase;
 
         public static string GetGatePublicKeyPem() => _gateKeyPem;
 
@@ -102,13 +103,20 @@ namespace Ro3Ios.Hooks
             string webToken = null;
             string account = identity;
 
-            if (!_gateKeyFetched)
-                yield return FetchGateKey();
+            string serverBase = ServerBase;
+            if (!string.Equals(_gateKeyServerBase, serverBase, StringComparison.OrdinalIgnoreCase))
+            {
+                _gateKeyPem = DefaultGatePublicKeyPem;
+                yield return FetchGateKey(serverBase);
+            }
 
-            // 1. Try saved launcher session first (skips re-entering 2FA on relaunch)
+            // 1. Try saved launcher session first (only when issued by the same server)
+            string savedServer = PlayerPrefs.GetString(PrefServer, "");
             string savedAcc = PlayerPrefs.GetString(PrefAccount, "");
             string savedTok = PlayerPrefs.GetString(PrefToken, "");
-            if (!string.IsNullOrEmpty(savedTok) && string.Equals(savedAcc, identity, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(savedServer, serverBase, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrEmpty(savedTok) &&
+                string.Equals(savedAcc, identity, StringComparison.OrdinalIgnoreCase))
             {
                 string cachedLaunch = null;
                 int cachedCode = -1;
@@ -220,6 +228,7 @@ namespace Ro3Ios.Hooks
 
             PlayerPrefs.SetString(PrefToken, webToken);
             PlayerPrefs.SetString(PrefAccount, account);
+            PlayerPrefs.SetString(PrefServer, serverBase);
             PlayerPrefs.Save();
 
             // 3. Exchange webToken -> launch_code -> sdk token
@@ -246,9 +255,9 @@ namespace Ro3Ios.Hooks
             yield return ExchangeLaunchCode(account, launchCode, Finish);
         }
 
-        private static IEnumerator FetchGateKey()
+        private static IEnumerator FetchGateKey(string serverBase)
         {
-            using (var req = UnityWebRequest.Get(ServerBase + "/ro3emu/gate-key.pem"))
+            using (var req = UnityWebRequest.Get(serverBase + "/ro3emu/gate-key.pem"))
             {
                 req.timeout = 5;
                 yield return req.SendWebRequest();
@@ -258,8 +267,8 @@ namespace Ro3Ios.Hooks
                     if (!string.IsNullOrEmpty(pem) && pem.Contains("BEGIN RSA PUBLIC KEY"))
                     {
                         _gateKeyPem = pem.Replace("\r\n", "\n").Trim();
-                        _gateKeyFetched = true;
-                        Debug.Log("[Ro3Ios.Auth] Fetched gate-key.pem from " + ServerBase);
+                        _gateKeyServerBase = serverBase;
+                        Debug.Log("[Ro3Ios.Auth] Fetched gate-key.pem from " + serverBase);
                     }
                 }
             }

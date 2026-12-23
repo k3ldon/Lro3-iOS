@@ -44,6 +44,15 @@ var luaOverrideBytes = hooks.MainModule.GetType("Ro3Ios.Hooks.Lua").Methods.Sing
 var authStart2 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`2"));
 var authStart3 = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "StartSdkLogin" && m.Parameters[3].ParameterType.FullName.Contains("System.Action`3"));
 var getGatePem = hooks.MainModule.GetType("Ro3Ios.Hooks.Auth").Methods.Single(m => m.Name == "GetGatePublicKeyPem");
+var serversType = hooks.MainModule.GetType("Ro3Ios.Hooks.Servers");
+var srvGetWebBase = serversType.Methods.Single(m => m.Name == "GetWebBase");
+var srvGetServerListUrls = serversType.Methods.Single(m => m.Name == "GetServerListUrls");
+var srvGetStoreUrl = serversType.Methods.Single(m => m.Name == "GetStoreUrl");
+var srvIsAllowedHttpGet = serversType.Methods.Single(m => m.Name == "IsAllowedHttpGet");
+var srvIsAllowedRedemptionPost = serversType.Methods.Single(m => m.Name == "IsAllowedRedemptionPost");
+var srvResolveMicroGates = serversType.Methods.Single(m => m.Name == "ResolveMicroGates");
+var srvResolveGameGates = serversType.Methods.Single(m => m.Name == "ResolveGameGates");
+var srvResolveIpAddress = serversType.Methods.Single(m => m.Name == "ResolveIpAddress");
 var videoBridgeType = hooks.MainModule.GetType("Ro3Ios.Hooks.VideoBridge");
 var videoBridgeMethods = videoBridgeType.Methods.Where(m => m.IsPublic && m.IsStatic).ToDictionary(m => m.Name);
 var wwiseDump = hooks.MainModule.GetType("Ro3Ios.Hooks.WwiseDiag").Methods.Single(m => m.Name == "Dump");
@@ -571,6 +580,117 @@ foreach (var file in Directory.GetFiles(managed, "*.dll").OrderBy(f => f))
                         platformChecks++;
                     }
                 }
+            }
+
+            if ((type.FullName == "Ro3Emu.ClientHooks.TopUpButton" || type.FullName == "Ro3Emu.ClientHooks.UrlRewrite") && method.HasBody)
+            {
+                foreach (var ins in method.Body.Instructions)
+                {
+                    if (ins.OpCode == OpCodes.Ldstr && ins.Operand is string s && s == "https://lagnarok.online/#tienda")
+                    {
+                        ins.OpCode = OpCodes.Call;
+                        ins.Operand = asm.MainModule.ImportReference(srvGetStoreUrl);
+                        platformChecks++;
+                    }
+                }
+            }
+
+            if (type.FullName == "Script.CSharp.SDK.MetaSDKUtil" && method.Name == "Obf_yfA" && method.HasBody)
+            {
+                ReplaceMethodBody(method, il =>
+                {
+                    il.Append(il.Create(OpCodes.Call, asm.MainModule.ImportReference(srvGetServerListUrls)));
+                    il.Append(il.Create(OpCodes.Ret));
+                });
+                platformChecks++;
+            }
+
+            if (type.FullName == "GMT.GMTManager" && method.HasBody)
+            {
+                foreach (var ins in method.Body.Instructions)
+                {
+                    if (ins.OpCode == OpCodes.Ldstr && ins.Operand is string s && s == "https://lagnarok.online")
+                    {
+                        ins.OpCode = OpCodes.Call;
+                        ins.Operand = asm.MainModule.ImportReference(srvGetWebBase);
+                        platformChecks++;
+                    }
+                }
+            }
+
+            if (type.FullName == "Obf_dI" && method.HasBody)
+            {
+                if (method.Name == "Obf_wcd" && method.Parameters.Count == 1
+                    && !method.Body.Instructions.Any(i => i.Operand is MethodReference mr && mr.Name == "IsAllowedHttpGet"))
+                {
+                    method.Body.SimplifyMacros();
+                    var il = method.Body.GetILProcessor();
+                    var first = method.Body.Instructions[0];
+                    il.InsertBefore(first, il.Create(OpCodes.Ldarg, method.Parameters[0]));
+                    il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(srvIsAllowedHttpGet)));
+                    il.InsertBefore(first, il.Create(OpCodes.Brfalse, first));
+                    il.InsertBefore(first, il.Create(OpCodes.Ldc_I4_1));
+                    il.InsertBefore(first, il.Create(OpCodes.Ret));
+                    method.Body.OptimizeMacros();
+                    platformChecks++;
+                }
+                else if (method.Name == "RecoveryRedemption_IsAllowedPost" && method.Parameters.Count == 1)
+                {
+                    ReplaceMethodBody(method, il =>
+                    {
+                        il.Append(il.Create(OpCodes.Ldarg, method.Parameters[0]));
+                        il.Append(il.Create(OpCodes.Call, asm.MainModule.ImportReference(srvIsAllowedRedemptionPost)));
+                        il.Append(il.Create(OpCodes.Ret));
+                    });
+                    platformChecks++;
+                }
+            }
+
+            if ((type.FullName == "Obf_DI" && method.Name == "Obf_YKD" ||
+                 type.FullName.StartsWith("Phonest.Core.Platform.KcpClient/<ConnectAsync>d__", StringComparison.Ordinal) && method.Name == "MoveNext") && method.HasBody)
+            {
+                foreach (var ins in method.Body.Instructions)
+                {
+                    if ((ins.OpCode == OpCodes.Call || ins.OpCode == OpCodes.Callvirt)
+                        && ins.Operand is MethodReference mr
+                        && mr.DeclaringType.FullName == "System.Net.IPAddress"
+                        && mr.Name == "Parse"
+                        && mr.Parameters.Count == 1)
+                    {
+                        ins.OpCode = OpCodes.Call;
+                        ins.Operand = asm.MainModule.ImportReference(srvResolveIpAddress);
+                        platformChecks++;
+                    }
+                }
+            }
+
+            if (type.FullName == "Phonest.ClientForUnity.HappyEngineClient" && method.IsConstructor && !method.IsStatic
+                && method.Parameters.Count == 1 && method.Parameters[0].ParameterType.FullName == "System.String[]"
+                && method.HasBody && !method.Body.Instructions.Any(i => i.Operand is MethodReference mr && mr.Name == "ResolveMicroGates"))
+            {
+                method.Body.SimplifyMacros();
+                var il = method.Body.GetILProcessor();
+                var first = method.Body.Instructions[0];
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg, method.Parameters[0]));
+                il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(srvResolveMicroGates)));
+                il.InsertBefore(first, il.Create(OpCodes.Starg, method.Parameters[0]));
+                method.Body.OptimizeMacros();
+                platformChecks++;
+            }
+
+            if (((type.FullName == "Phonest.Client.Internal.GateConnector" && (method.Name == "ConnectGate" || method.Name == "ConnectGateBindAvatar"))
+                || (type.FullName == "Phonest.Client.GameClient" && method.Name == "SetCrossGateList"))
+                && method.Parameters.Count >= 2 && method.Parameters[1].ParameterType.FullName == "System.String[]"
+                && method.HasBody && !method.Body.Instructions.Any(i => i.Operand is MethodReference mr && mr.Name == "ResolveGameGates"))
+            {
+                method.Body.SimplifyMacros();
+                var il = method.Body.GetILProcessor();
+                var first = method.Body.Instructions[0];
+                il.InsertBefore(first, il.Create(OpCodes.Ldarg, method.Parameters[1]));
+                il.InsertBefore(first, il.Create(OpCodes.Call, asm.MainModule.ImportReference(srvResolveGameGates)));
+                il.InsertBefore(first, il.Create(OpCodes.Starg, method.Parameters[1]));
+                method.Body.OptimizeMacros();
+                platformChecks++;
             }
 
             if (type.FullName == "AVProVideoPlayerAdapter" && method.HasBody && method.Parameters.Count == 0)
