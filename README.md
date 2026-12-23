@@ -2,13 +2,14 @@
 
 Port del cliente PC de **Ragnarok Online 3 (Lagnarök 3)** a **Apple iOS / iPadOS** compilado con **Unity 2022.3.62f3 IL2CPP (ARM64)** + **Apple Metal** y empaquetado como `.ipa` instalable vía **Sideloadly / AltStore / SideStore / TrollStore**.
 
-> **Estado actual (`v1.0.86` — 60+ shaders del juego portados a Metal, Prontera y UI visibles con materiales reales):**
-> - Login completo en `lagnarok.online` con soporte nativo de **2FA (Google Authenticator)** y persistencia de sesión.
-> - Selección de región, selección/creación de personaje, carga completa de mapas (`sc_anthell02_001`, `sc_prontera_001`) y movimiento en el mundo a ~60 FPS dentro del límite de memoria iOS (`~241–306 MB` Unity heap; límite Jetsam `3376 MB`).
-> - **Batches 1–3 de shaders DXBC portados** (60+ shaders): `Base/ModelObject(+Alpha/AlphaBlend)`, `Base/ModelObjectAlphaSkin4`, `Base/SkyBox`, `Base/ModelCrystal`, `Base/ROMeta_PlanarReflection`, `Base/ModelGrassMesh` (GPU-driven), `Base/ModelUnlit`, `Base/CloudSea`, `Base/URPTerrain`, `ROMeta/3DCharacter/*`, `Spine/*`, `HappyEngine/UberFx/*`, `RO/Model/ExtraRender2DShader`, y el batch de UI (`CornerRounder`, `UIFillSoft`, `GuideMask`, `UIExt_*`, alias `GUI/Text`), indicadores de skill/UI — Prontera dibuja la mayoría del mobiliario urbano con sus texturas reales en lugar de stand-ins grises.
-> - Integración **BRG/Entities Graphics + SRP Batcher** verificada (`DOTS_INSTANCING_ON`, props instanced, `UnityPerMaterial` completo en `Properties`) — sin esto los materiales eran rechazados y los objetos invisibles.
-> - **Gate E2E automatizado en CI** (desde `v1.0.86`): export de Xcode → IPA → gate end-to-end con encadenado secuencial de idiomas (`lang-en`), corriendo el flujo completo de login/región/personaje contra `keldon-nuc` en cada build.
-> - **Selector de servidores** (desde `v1.0.89`): lista embebida en el bundle (`unity-template/Assets/Shell/Resources/Ro3Servers.json`) con **Lro3** (`lagnarok.online`, por defecto) y **DawnRO3** (`dawnro3.com`, puertos editables `5380/20000/33100`), más servidores personalizados host+puertos guardados en `Documents/custom-servers.json` y selección persistida en `UserDefaults`/`PlayerPrefs`. El flujo de login (`hooks/Auth.cs` → `Servers.WebBase`) apunta al servidor elegido; el selector vive en la barra superior del launcher (`main.m`) y su verificación es parte del E2E del simulador (`server-picker-verified`) y de los unit tests (`tools/serverlist-tests`).
+> **Estado actual (`v1.0.90` — Multi-servidor universal, audio Wwise nativo, `Prefetch`, y mundo abierto verificado en iPhone):**
+> - **Selector y enrutamiento multi-servidor completo** (`v1.0.89`–`v1.0.90`): lista embebida en [Ro3Servers.json](unity-template/Assets/Shell/Resources/Ro3Servers.json) con **Lro3** (`https://lagnarok.online`, por defecto), **DawnRO3** (`https://dawnro3.com`) y **Chronicles RO** (`http://89.117.75.68:5380`), más servidores personalizados (host + puertos `HTTP` / `MicroGate` / `GameGate`) guardados en `Documents/custom-servers.json` y selección persistida en `UserDefaults`/`PlayerPrefs`.
+>   - **UI doble**: barra superior del launcher nativo (`main.m`) con píldora **`Cambiar ▾`** y cuenta regresiva cancelable de `4s` antes de entrar a Unity, más píldora flotante **`Servidor: … ▾`** dentro de la pantalla de Login en Unity ([ServerPickerOverlay.cs](hooks/ServerPickerOverlay.cs)) que se oculta automáticamente al avanzar del login.
+>   - **Enrutamiento dinámico en runtime** (`hooks/ServerEndpoints.cs`, `hooks/Servers.cs`, `tools/IosPatch.cs`): redirige `Auth.cs` (`/api/auth/*`, `/sdk/login`, `/ro3emu/gate-key.pem` con aislamiento de token por servidor), `MetaSDKUtil` (`/serverlist/v2/168/serverlist.json`), `GMTManager`, `Obf_dI`, `HappyEngineClient` (`MicroGate`), `GateConnector`/`GameClient` (`GameGate`), y resuelve hostnames DNS en `Obf_DI` y `KcpClient` (`ResolveIpAddress`). Incluye permiso ATS (`NSAllowsArbitraryLoads`) para servidores HTTP directos.
+> - **Entrada al mundo y audio Wwise verificados en iPhone real**: login con **2FA (Google Authenticator)**, carga de mapa en mundo abierto (`Southern Sograt` / `10527`) con **0 stand-in materials 3D**, **0 fallbacks de shaders**, audio Wwise (`Init.bnk` + `LoadBank#1`–`#5` → `AK_Success`) y heap dentro del límite Jetsam (`~241–306 MB` Unity heap; límite `3376 MB`).
+> - **Batches 1–3 de shaders DXBC portados** (60+ shaders): `Base/ModelObject(+Alpha/AlphaBlend)`, `Base/ModelObjectAlphaSkin4`, `Base/SkyBox`, `Base/ModelCrystal`, `Base/ROMeta_PlanarReflection`, `Base/ModelGrassMesh` (GPU-driven), `Base/ModelUnlit`, `Base/CloudSea`, `Base/URPTerrain`, alias `Base/CubeReflection`, `ROMeta/3DCharacter/*`, `Spine/*`, `HappyEngine/UberFx/*`, `RO/Model/ExtraRender2DShader`, y el batch de UI (`CornerRounder`, `UIFillSoft`, `GuideMask`, `UIExt_*`, alias `GUI/Text`).
+> - **Integración BRG/Entities Graphics + SRP Batcher** (`DOTS_INSTANCING_ON`, props instanced, `UnityPerMaterial`), **pre-carga de bundles en segundo plano** (`hooks/Prefetch.cs`), deduplicación de logs (`hooks/Logs.cs`) y redirección de `ro3emu/` (`Paths.ClientHooksDataPath()` → `Documents/ro3_Data`) para caché escribible de `Ro3Emu.CustomContent`.
+> - **Tests y CI**: `26/26` pruebas unitarias (`tools/serverlist-tests`), inclusión automática de `PrivacyInfo.xcprivacy` en `UnityFramework`, y gate E2E del simulador (`e2e-simulator.yml`).
 > - No incluye archivos propietarios del juego en el repositorio (el paquete de datos `ro3_Data` se transfiere al dispositivo desde el cliente de PC).
 
 ---
@@ -27,12 +28,12 @@ Todas las llamadas P/Invoke de Windows se reescriben hacia `"__Internal"` para e
 ### 2. Parches CIL con Mono.Cecil (`tools/IosPatch.cs`)
 Los ensamblados parcheados viven en `unity-template/Assets/Plugins/Game/` y todos los parches están espejados en `tools/IosPatch.cs`:
 - **Redirección de P/Invoke y SQLite**: DLLs de Windows → `"__Internal"`; `sqlite3` → `"__Internal"`; no-op de `SocketExt.SetKeepAlive`.
-- **Integridad y Rutas iOS**: Desactiva verificaciones exclusivas de Windows (`ClientContentTrustVerifier.VerifyDetached`, `RejectReparsePoints`, `LauncherProofGuard`) y redirige `Diagnostics.Dir` a `Application.persistentDataPath/ro3emu`.
+- **Integridad y Rutas iOS**: Desactiva verificaciones exclusivas de Windows (`ClientContentTrustVerifier.VerifyDetached`, `RejectReparsePoints`, `LauncherProofGuard`), redirige `Diagnostics.Dir` a `Application.persistentDataPath/ro3emu`, y redirige `Application.dataPath` dentro de `Ro3Emu.ClientHooks` hacia `Paths.ClientHooksDataPath()` (`Documents/ro3_Data`) para evitar errores de escritura en el bundle `.app` de solo lectura.
 - **Bundles y VFS (`hooks/Bundles.cs`)**: Hook en `AssetBundle.LoadFromFile*` que desempaqueta contenedores `RO3V`, aplica alineación de 16 bytes en `UnityFS v7+`, cambia `m_TargetPlatform` de `19` (`StandaloneWindows64`) a `9` (`iOS`), y transcodifica las texturas `Texture2D` y `Cubemap` de `.resS` a `ETC2`/`RGBA32` en streaming dentro de `Library/Caches/bundle-cache-v7` (normalizado por ruta relativa para no duplicar caché entre reinstalaciones).
 - **Audio Wwise (`Audio.Runtime.dll` + libs oficiales)**: `AD_WwiseManager.ClearWaitLoadEvents` marca `loadedInitBank = true` y ejecuta `ExecuteWaitInitCallbacks()` tras el timeout de `Init.bnk`, evitando el bloqueo del arranque. Desde `v1.0.82`–`v1.0.84` el sonido funciona: P/Invokes de `AkUnitySoundEngine` marshalleados como UTF-8 (`LPStr`), entry points SWIG desplazados de 2025.1 remapeados, y las libs estáticas oficiales de **Wwise 2024.1.6 iOS** enlazadas en `libPlugins.a`. El callback muerto `eCategory_get` de 2025.1 fue eliminado de los Hooks.
-- **Autenticación + 2FA (`hooks/Auth.cs` + `Happyengine.Network.dll` + `Phonest.Common.dll`)**:
-  - Intercepta `HttpNetworkManager.Obf_Hcd` / `Obf_icd` para autenticar vía `POST /api/auth/login` → modal nativo de 6 dígitos (`POST /api/auth/login/2fa`) → `POST /api/auth/launchcode` → `/sdk/login`, guardando el token en `PlayerPrefs` y mostrando avisos reales de mantenimiento (`503`).
-  - Parchea `Phonest.Common.Utils.GenEncryptKeyFromToken` para usar `/ro3emu/gate-key.pem` de `lagnarok.online` en el handshake RSA de `ms_gate`.
+- **Autenticación + 2FA y Enrutamiento Multi-Servidor (`hooks/Auth.cs`, `Servers.cs`, `ServerEndpoints.cs`, `Happyengine.Network.dll`, `Phonest.*`)**:
+  - Intercepta `HttpNetworkManager.Obf_Hcd` / `Obf_icd` para autenticar vía `POST /api/auth/login` → modal nativo de 6 dígitos (`POST /api/auth/login/2fa`) → `POST /api/auth/launchcode` → `/sdk/login` (con fallback directo a `/sdk/login` cuando un servidor no expone `/api/auth`), aislando `gate-key.pem` y tokens guardados (`ro3ios_web_server`) por servidor.
+  - Parchea `Phonest.Common.Utils.GenEncryptKeyFromToken`, `MetaSDKUtil.Obf_yfA`, `GMTManager`, `Obf_dI`, `Obf_DI`, `KcpClient`, `HappyEngineClient`, `GateConnector` y `GameClient.SetCrossGateList` para aplicar `WebBase`, `httpPort`, rescate de IPs loopback detrás de proxy, overrides de `microGatePort`/`gameGatePort` y resolución DNS.
 - **Terreno, Lightmaps y Colisiones (`GPUDrivenTerrain` + `WorldStream` + `TerrainColliderBake`)**:
   - `GPUDrivenTerrainSetterController.SetAtlas` usa el formato real de `atlasMipmaps[0]` en lugar de `TextureFormat.DXT5` (que abortaba `SubsceneManager` dejando la carga atascada al `95%`).
   - `TerrainLightmapVTLoader.AllocateNewTexture` y `TerrainRenderTextureUpdater.CopyPageDataToHandle` transcodifican páginas de lightmaps `DXT1/DXT5/BC7` a `ETC2_RGB`/`ETC2_RGBA8` al vuelo.
@@ -55,19 +56,26 @@ Los ensamblados parcheados viven en `unity-template/Assets/Plugins/Game/` y todo
 
 ```text
 Lro3-iOS/
-├── .github/workflows/build-ipa.yml   # Pipeline CI: Unity GameCI (Linux) -> Xcode Archive + IPA (macOS)
-├── hooks/                            # Ro3Ios.Hooks.dll (Bundles, Materials, Textures, Auth, Lua, Clicks, Platform)
+├── .github/workflows/
+│   ├── build-ipa.yml                 # Pipeline CI: Tests -> GameCI (Linux) -> Xcode Archive + IPA (macos-15)
+│   └── e2e-simulator.yml             # Gate E2E del launcher y selector en simulador
+├── hooks/                            # Ro3Ios.Hooks.dll (Auth, Bundles, Logs, Materials, Paths, Prefetch,
+│   │                                 #   ServerEndpoints, ServerPickerOverlay, Servers, Textures, Video, WwiseDiag)
 │   └── Lua/Lua_LazyClass.lua         # Stand-in seguro para vistas/widgets móviles en Lua
 ├── native/
+│   ├── launcher/main.m               # Launcher nativo UIKit (cuenta regresiva, selector de servidores, idiomas)
 │   ├── tex/                          # ro3_tex.cpp + bcdec.h + crn_decomp.h + etcpak (BCn/Crunch -> ETC2/RGBA32)
 │   └── xlua/                         # Scripts de compilación libxlua.a + ro3_chunk.c
 ├── shaders/builtin.txt               # Lista de shaders built-in de Unity 2022.3.62f3 incluidos en el build
-├── tools/IosPatch.cs                 # Replicación completa en Mono.Cecil de todos los parches de DLLs
+├── tools/
+│   ├── IosPatch.cs                   # Replicación en Mono.Cecil de todos los parches de DLLs
+│   └── serverlist-tests/             # Suite xUnit (26 tests) para Ro3Servers.json y ServerEndpoints
+├── PrivacyInfo.xcprivacy             # Privacy Manifest incluido y validado en CI dentro de UnityFramework
 └── unity-template/
-    ├── Assets/Editor/BuildIos.cs     # Preparación de shaders/fuentes, PlayerSettings y export Xcode
+    ├── Assets/Editor/BuildIos.cs     # Shaders/fuentes, ATS HTTP, PlayerSettings y export Xcode
     ├── Assets/Plugins/Game/          # Ensamblados del juego pre-parcheados + Ro3Ios.Hooks.dll
     ├── Assets/Plugins/iOS/           # fsni_darwin.c, stubs_ios.c, libxlua.a
-    ├── Assets/Shell/                 # GameInit, ShaderFixer, WorldCompat, HudLayout, TipClose, UiDump, Ro3Shaders/
+    ├── Assets/Shell/                 # GameInit, ShaderFixer, WorldCompat, HudLayout, Resources/Ro3Servers.json
     └── Assets/link.xml               # Reglas de preservación para UnityLinker / IL2CPP
 ```
 
@@ -75,14 +83,16 @@ Lro3-iOS/
 
 ## Pipeline CI/CD (`.github/workflows/build-ipa.yml`)
 
-1. **`export-xcode` (`ubuntu-latest` + GameCI `unity-builder`)**:
+1. **`serverlist-tests` (`ubuntu-latest`)**:
+   - Ejecuta `dotnet test tools/serverlist-tests/Ro3Ios.ServerList.Tests.csproj` validando `Ro3Servers.json` y `ServerEndpoints`.
+2. **`export-xcode` (`ubuntu-latest` + GameCI `unity-builder`)**:
    - Descarga los shaders built-in de Unity `2022.3.62f3` y el paquete `com.unity.textmeshpro@3.0.9`.
-   - Ejecuta `BuildIos.ExportXcode` para generar el proyecto Xcode con IL2CPP ARM64 y la base de `UnityFramework`.
-2. **`build-ipa` (`macos-15` / Xcode)**:
-   - Compila `fsni_darwin.c`, `stubs_ios.c`, `ro3_tex.cpp` y `etcpak` (ARM64 `-O3`) dentro de `libPlugins.a`.
-   - Compila el archive de Xcode sin firma (`CODE_SIGNING_ALLOWED=NO`) y empaqueta `Lro3-iOS.ipa`.
-3. **`e2e-gate` (macOS)**:
-   - Encadena en secuencia los idiomas soportados (`lang-en` …) ejecutando el flujo real de login, selección de región y personaje contra el servidor de producción (`keldon-nuc`); el pipeline falla si algún paso se rompe.
+   - Ejecuta `Ro3Ios.Editor.BuildIos.Build` para generar el proyecto Xcode con IL2CPP ARM64 y la base de `UnityFramework`.
+3. **`build-ipa` (`macos-15` / Xcode)**:
+   - Compila `fsni_darwin.c`, `stubs_ios.c`, `wwise_ios_shim.c`, `ro3_tex.cpp` y `etcpak` (ARM64 `-O3`) dentro de `libPlugins.a`, enlaza `libxlua.a` y las libs oficiales de Wwise 2024.1.6.
+   - Copia `PrivacyInfo.xcprivacy` (validado con `plutil -lint`), configura `UIFileSharingEnabled` + `NSAppTransportSecurity`, compila el archive de Xcode sin firma (`CODE_SIGNING_ALLOWED=NO`), valida el `.ipa` y lo sube como artefacto `Lro3-iOS-IPA`.
+4. **`trigger-e2e` (`ubuntu-latest` → `e2e-simulator.yml`)**:
+   - Dispara el flujo `E2E iOS Simulator` para verificar etiquetas UI, estado del servidor y selector de servidores (`server-picker-verified`).
 
 ---
 
@@ -95,12 +105,12 @@ Lro3-iOS/
 
 ---
 
-## Limitaciones Conocidas (`v1.0.86`)
+## Limitaciones Conocidas (`v1.0.90`)
 
-- **Validación en dispositivo físico pendiente**: audio Wwise, shaders de UI, login 2FA y entrada al mundo contra `keldon-nuc` (cuenta GM) deben probarse manualmente instalando el artefacto `Lro3-iOS-IPA` del último run de CI.
+- **Validación pendiente en `v1.0.90`**: el flujo base en **Lro3** (`v1.0.89`) está validado en iPhone físico entrando al mundo con audio Wwise y shaders sin fallbacks; falta validar en dispositivo físico la UI de selección/cambio en caliente y la entrada al mundo contra **Chronicles RO**.
 
-- **Shaders pendientes**: `Base/CubeReflection`, `Shader Graphs/PhysicalMaterial3DsMax`/`ArnoldStandardSurface` y algunos de Spine/PostFX aún caen en stand-ins (grises o invisibles). Ya portados en `v1.0.85`–`v1.0.86`: `Base/ModelUnlit`, `Base/CloudSea`, `Base/URPTerrain`, `RO/Model/ExtraRender2DShader` y el batch de UI (`CornerRounder`, `UIFillSoft`, `GuideMask`, `UIExt`, alias `GUI/Text`). Los outlines y sombras de personajes (`UV2Outline`, `ModelShadowShader`, `OutlineShader`) se ocultan intencionadamente.
+- **Shaders pendientes**: `Shader Graphs/PhysicalMaterial3DsMax`/`ArnoldStandardSurface` y algunos de Spine/PostFX aún caen en stand-ins (grises o invisibles). Ya portados hasta `v1.0.87`: `Base/ModelUnlit`, `Base/CloudSea`, `Base/URPTerrain`, alias `Base/CubeReflection`, `RO/Model/ExtraRender2DShader` y el batch de UI (`CornerRounder`, `UIFillSoft`, `GuideMask`, `UIExt`, alias `GUI/Text`). Los outlines y sombras de personajes (`UV2Outline`, `ModelShadowShader`, `OutlineShader`) se ocultan intencionadamente.
 - **`Base/ModelGrassMesh`**: el packing de bits del VS del PC se replicó de forma aproximada (halfs vía `f16tof32`, indexación lineal de texels) — la hierba GPU puede tener posiciones/escala ligeramente distintas al cliente PC.
-- **Audio y Video**: **Wwise con sonido funcional** desde `v1.0.83` (libs oficiales 2024.1.6 enlazadas); el video de `AVProVideo` sigue stubbeado (`NullMediaPlayer`), sin cinemáticas de video. Falta validación manual en dispositivo físico.
+- **Audio y Video**: **Wwise con sonido funcional** verificado en iPhone desde `v1.0.83`/`v1.0.89` (libs oficiales 2024.1.6 enlazadas); `AVProVideo` está enrutado a `NullMediaPlayer` (`hooks/Video.cs`), sin reproducción de cinemáticas de video.
 - **Límite de memoria con certificado gratuito**: Sin el entitlement `increased-memory-limit` (Sideloadly con Apple ID gratuito), iOS impone un tope Jetsam de ~3.3 GB; la transcodificación a ETC2 mantiene el uso actual alrededor de ~241–306 MB en Unity.
 - **Distribución**: no apto para App Store pública (Guidelines 5.2/2.5.2); vía Ad-Hoc/SideStore únicamente.
