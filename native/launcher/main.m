@@ -917,10 +917,11 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
                     [self e2eFail:[NSString stringWithFormat:@"news-alert-title-unexpected:%@", title]];
                     return;
                 }
-                [alert.actions.firstObject respondsToSelector:@selector(dispatchAction)]; // keep selector live
-                [self dismissAlert:alert];
-                [self e2eLog:@"news-alert-verified" detail:title];
-                [self e2eSequenceStep:7];
+                __weak typeof(self) weakSelf = self;
+                [self dismissAlert:alert completion:^{
+                    [weakSelf e2eLog:@"news-alert-verified" detail:title];
+                    [weakSelf e2eSequenceStep:7];
+                }];
             });
             break;
         }
@@ -1014,25 +1015,8 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
     dispatch_resume(timer);
 }
 
-- (void)dismissAlert:(UIAlertController *)alert {
-    for (UIAlertAction *action in alert.actions) {
-        if (action.style == UIAlertActionStyleCancel || action.style == UIAlertActionStyleDefault) {
-            @try {
-                #pragma clang diagnostic push
-                #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-                SEL fire = NSSelectorFromString(@"_fireDelayedAction:");
-                if ([action respondsToSelector:fire]) {
-                    [action performSelector:fire withObject:nil];
-                } else {
-                    [self e2eLog:@"alert-dismiss-manual" detail:alert.title];
-                }
-                #pragma clang diagnostic pop
-            } @catch (NSException *e) {
-                [self e2eLog:@"alert-dismiss-exception" detail:e.reason];
-            }
-            break;
-        }
-    }
+- (void)dismissAlert:(UIAlertController *)alert completion:(void (^)(void))completion {
+    [alert dismissViewControllerAnimated:NO completion:completion];
 }
 
 #pragma mark - Server & Status

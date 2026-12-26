@@ -143,17 +143,25 @@ jobs:
           set -o pipefail
           # Prefer an iPhone running the newest available iOS runtime
           DEVICE_JSON=$(xcrun simctl list devices available --json)
-          DEVICE=$(echo "$DEVICE_JSON" | jq -r '
-            [.devices[][].name] as $names
-            | .devices | to_entries
-            | map({runtime: .key, device: .value[]})
-            | sort_by(.runtime) | reverse
-            | .[0].device.udid')
+          SELECTED=$(echo "$DEVICE_JSON" | jq -c '
+            .devices | to_entries
+            | map(select(.key | contains("SimRuntime.iOS-")))
+            | sort_by(.key | split("SimRuntime.iOS-")[1] | split("-") | map(try tonumber catch 0)) | reverse
+            | map({runtime: .key, devices: [.value[] | select((.isAvailable // true) and (.name | startswith("iPhone")))]})
+            | map(select(.devices | length > 0))
+            | .[0] // empty')
+          DEVICE=$(echo "$SELECTED" | jq -r '.devices[0].udid // empty')
+          DEVICE_NAME=$(echo "$SELECTED" | jq -r '.devices[0].name // empty')
+          DEVICE_RUNTIME=$(echo "$SELECTED" | jq -r '.runtime // empty')
           if [ -z "$DEVICE" ] || [ "$DEVICE" = "null" ]; then
             DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone' | head -n 1 | grep -oE '[0-9A-F-]{36}$')
           fi
+          if [ -z "$DEVICE" ] || [ "$DEVICE" = "null" ]; then
+            echo "::error::No available iPhone simulator found"
+            exit 1
+          fi
           echo "udid=$DEVICE" >> "$GITHUB_OUTPUT"
-          echo "Using simulator UDID: $DEVICE"
+          echo "Using simulator UDID: $DEVICE ($DEVICE_NAME / $DEVICE_RUNTIME)"
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
           sleep 5
