@@ -11,7 +11,7 @@ Port del cliente PC de **Ragnarok Online 3 (Lagnarök 3)** a **Apple iOS / iPadO
 > - **Entrada al mundo y audio Wwise verificados en iPhone real**: login con **2FA (Google Authenticator)**, carga de mapa en mundo abierto (`Southern Sograt` / `10527`) con **0 stand-in materials 3D**, **0 fallbacks de shaders**, audio Wwise (`Init.bnk` + `LoadBank#1`–`#5` → `AK_Success`) y heap dentro del límite Jetsam (`~241–306 MB` Unity heap; límite `3376 MB`).
 > - **Batches 1–3 de shaders DXBC portados y ampliados** (`60+` shaders y alias): `Base/ModelObject(+Alpha/AlphaBlend)` (con soporte `_BaseMap`/`_BaseColor` para materiales URP/ShaderGraph), `Base/ModelObjectAlphaSkin4`, `Base/SkyBox`, `Base/ModelCrystal*`, `Base/ROMeta_PlanarReflection`, `Base/ModelGrassMesh` (GPU-driven), `Base/ModelUnlit`, `Base/CloudSea`, `Base/URPTerrain`, `Base/CubeReflection`, `Base/ModelGround*`, `Base/ModelLeaf`, `Base/ModelTree_Grow`, `Base/RoThreeWater`/`RooWater`, `Shader Graphs/ModelShader*`/`GroundShader`/`PhysicalMaterial3DsMax*`/`Decal`/`DefaultVFXSG`, `HappyEngine/DOTSAnimation/Default`, `ROMeta/3DCharacter/*`, `Spine/*`, `HappyEngine/UberFx/*`, `RO/Model/ExtraRender2DShader`, y el batch de UI (`CornerRounder`, `UIFillSoft`, `GuideMask`, `UIExt_*`, alias `GUI/Text`).
 > - **Integración BRG/Entities Graphics + SRP Batcher** (`DOTS_INSTANCING_ON`, props instanced, `UnityPerMaterial`), **pre-carga de bundles en segundo plano** (`hooks/Prefetch.cs`), deduplicación de logs (`hooks/Logs.cs`) y redirección de `ro3emu/` (`Paths.ClientHooksDataPath()` → `Documents/ro3_Data`) para caché escribible de `Ro3Emu.CustomContent`.
-> - **Tests y CI**: `26/26` pruebas unitarias (`tools/serverlist-tests`), inclusión automática de `PrivacyInfo.xcprivacy` en `UnityFramework`, y gate `E2E iOS Simulator` en verde (`iPhone` / `iOS`, `e2e-simulator.yml`).
+> - **Tests y CI**: `26/26` pruebas unitarias (`tools/serverlist-tests`), inclusión automática de `PrivacyInfo.xcprivacy` en `UnityFramework`, y gate `E2E iOS Simulator` sobre `iPhone` / `iOS` ([e2e-simulator.yml](.github/workflows/e2e-simulator.yml), aprobado en `52041685268`).
 > - No incluye archivos propietarios del juego en el repositorio (el paquete de datos `ro3_Data` se transfiere al dispositivo desde el cliente de PC).
 
 ---
@@ -40,8 +40,9 @@ Los ensamblados parcheados viven en `unity-template/Assets/Plugins/Game/` y todo
   - `GPUDrivenTerrainSetterController.SetAtlas` usa el formato real de `atlasMipmaps[0]` en lugar de `TextureFormat.DXT5` (que abortaba `SubsceneManager` dejando la carga atascada al `95%`).
   - `TerrainLightmapVTLoader.AllocateNewTexture` y `TerrainRenderTextureUpdater.CopyPageDataToHandle` transcodifican páginas de lightmaps `DXT1/DXT5/BC7` a `ETC2_RGB`/`ETC2_RGBA8` al vuelo.
   - `ColliderBaker.SetBakeMode` / `CreateBakeStrategy` fuerzan `BakeMode.CPU` (`CPUBakeStrategy`) evitando el error `Kernel 'CSMain' not found`.
-- **UI, Atlas y Lua (`hooks/Textures.cs`, `hooks/Clicks.cs`, `hooks/Lua.cs`, `Ro3Emu.ClientHooks.dll`)**:
+- **UI, Atlas, Video y Lua (`hooks/Textures.cs`, `hooks/Clicks.cs`, `hooks/Video.cs`, `hooks/Lua.cs`, `Ro3Emu.ClientHooks.dll`)**:
   - `MeshUITextureAtlas` (`Obf_H.Obf_tC.Obf_ahA`) cambiado a `RGBA32`; `Obf_sGA` / `Obf_PGA` enganchados a `Textures.CopyToAtlas` (GPU `Blit` → `CopyTexture`) y `Textures.ClearAtlas`.
+  - `RenderHeads.Media.AVProVideo.NullMediaPlayer` conectado a `VideoBridge` (`hooks/Video.cs`) respaldado por `UnityEngine.Video.VideoPlayer` (AVFoundation H.264 + audio AAC directo).
   - `Lua_LazyClass.lua` embebido en `Ro3Ios.Hooks.dll` y enganchado en `HappyEngine.Resource.NewResourceManager.LoadLua*` para tolerar widgets de PC ausentes en móvil.
   - Desactivados `GraphicsEnhancer` PC overrides (`MaintainPipeline`, `ApplyUrpSettings`, `ApplyCameraSettings`, `ApplyPostEffects`) y desactivados `UiTweaks.HidePassword` / `LoginGmBox.Tick` para permitir login con contraseña real.
 
@@ -79,7 +80,7 @@ Lro3-iOS/
     ├── Assets/Editor/BuildIos.cs     # Shaders/fuentes, ATS HTTP, PlayerSettings y export Xcode
     ├── Assets/Plugins/Game/          # Ensamblados del juego pre-parcheados + Ro3Ios.Hooks.dll
     ├── Assets/Plugins/iOS/           # fsni_darwin.c, stubs_ios.c, libxlua.a
-    ├── Assets/Shell/                 # GameInit, ShaderFixer, WorldCompat, HudLayout, Resources/Ro3Servers.json
+    ├── Assets/Shell/                 # GameInit, ShaderFixer, WorldCompat, HudLayout, Updater/, Resources/Ro3Servers.json
     └── Assets/link.xml               # Reglas de preservación para UnityLinker / IL2CPP
 ```
 

@@ -5,8 +5,6 @@
 .DS_Store
 hooks/bin/
 hooks/obj/
-updater/tests/bin/
-updater/tests/obj/
 tools/serverlist-tests/bin/
 tools/serverlist-tests/obj/
 
