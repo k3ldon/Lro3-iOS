@@ -7,9 +7,11 @@ Shader "Base/ModelObjectAlpha"
     Properties
     {
         _MainTex ("Albedo", 2D) = "white" {}
+        _BaseMap ("Base Map", 2D) = "white" {}
         _DetailMap ("Detail", 2D) = "black" {}
         _EmissionMap ("Emission", 2D) = "black" {}
         _Color ("Color", Color) = (1,1,1,1)
+        _BaseColor ("Base Color", Color) = (1,1,1,1)
         _FogColor ("Fog Color", Color) = (0.7,0.8,0.9,1)
         _FogDensity ("Fog Density", Float) = 0
         _FogDistance ("Fog Distance", Float) = 500

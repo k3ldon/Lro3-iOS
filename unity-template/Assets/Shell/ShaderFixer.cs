@@ -46,28 +46,50 @@ namespace Ro3Ios.Shell
             {
                 "ROMeta/3DCharacter/BattleBaseSkin", "ROMeta/3DCharacter/BattleBaseSkin2", "ROMeta/3DCharacter/BattleBaseSkin4",
             }),
-            ("Spine/Blend Modes/Skeleton PMA Additive", new[]
+            ("ROMeta/3DCharacter/BattleBaseAlphaBlend", new[]
             {
-                "Spine/SkeletonGraphic Additive", "Spine/SkeletonGraphic Screen",
+                "ROMeta/3DCharacter/ShowBaseTransparent",
             }),
-            ("Spine/SkeletonGraphic", new[] { "Spine/Skeleton" }),
             ("HappyEngine/UberFx/Indicator", new[] { "HappyEngine/UberFx/IndicatorAdditive" }),
+            ("HappyEngine/UberFx/Particle", new[] { "Shader Graphs/DefaultVFXSG" }),
+            ("Base/ModelCrystal", new[]
+            {
+                "Base/ModelCrystalWithThickMap",
+                "Base/ModelCrystal_Plane",
+            }),
+            ("Base/RoThreeWater", new[]
+            {
+                "Base/RooWater",
+                "Custom/WaterShader",
+            }),
             ("Base/ModelObject", new[]
             {
                 "Base/ModelObjectSimple", "Base/ModelObjectNoFog", "Base/ModelObjectDissolve", "Base/ModelObjectEmission",
+                "Base/ModelObjectMultiLight", "Base/ModelGround", "Base/ModelTree_Grow",
                 "Base/CubeReflection", "Base/IndoorCubeReflection",
                 "Universal Render Pipeline/Autodesk Interactive/AutodeskInteractive",
+                "Shader Graphs/ModelShader", "Shader Graphs/ModelShader2Sided", "Shader Graphs/GroundShader",
+                "Shader Graphs/PhysicalMaterial3DsMax",
+                "HappyEngine/DOTSAnimation/Default",
             }),
             ("Base/ModelObjectAlpha", new[]
             {
-                "Base/ModelObjectAlphaBlend", "Base/ModelObjectAlphaEmission", "Base/ModelObjectAlphaDissolve",
+                "Base/ModelObjectAlphaEmission", "Base/ModelObjectAlphaDissolve",
+                "Base/ModelGroundAlpha", "Base/ModelLeaf",
                 "Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveMasked",
             }),
             ("Base/ModelObjectAlphaBlend", new[]
             {
+                "Base/ModelGroundAlphaBlend",
                 "Universal Render Pipeline/Autodesk Interactive/AutodeskInteractiveTransparent",
+                "Shader Graphs/PhysicalMaterial3DsMaxTransparent",
+                "Shader Graphs/Decal",
             }),
-            ("UI/InGame/SkillIndicatorSimple", new[] { "UI/InGame/SkillIndicatorCircle" }),
+            ("UI/InGame/SkillIndicatorSimple", new[]
+            {
+                "UI/InGame/SkillIndicatorCircle",
+                "Universal Render Pipeline/Unlit/Effects/IndicatorCircle",
+            }),
             ("HappyEngine/UberFx/ParticleOpaque", new[] { "HappyEngine/UberFx/ParticleTransparent" }),
             ("Hidden/UI Default (Soft Masked)", new[] { "Hidden/UI Default ETC1 (Soft Masked)" }),
             ("TextMeshPro/Distance Field", new[]
@@ -87,6 +109,14 @@ namespace Ro3Ios.Shell
                 "Spine/Skeleton Tint Black",
                 "Spine/Skeleton Fill",
                 "Spine/Special/Skeleton Grayscale",
+                "Spine/Skeleton Lit",
+                "Spine/Skeleton Lit ZWrite",
+                "Spine/Skeleton/NORMAL",
+                "Spine/SkeletonGraphic/NORMAL",
+                "Spine/Sprite/Pixel Lit",
+                "Spine/Sprite/Unlit",
+                "Spine/Sprite/Vertex Lit",
+                "Spine/RenderQuad",
             }),
             ("Spine/Blend Modes/Skeleton PMA Additive", new[]
             {
@@ -130,6 +160,10 @@ namespace Ro3Ios.Shell
                 "AVProVideo/Unlit/Opaque (texture+color+fog+stereo support)",
                 "AVProVideo/Unlit/Transparent (texture+color+fog+stereo+alpha)",
                 "AVProVideo/Lit/Diffuse (texture+color+fog+stereo support)",
+                "Unlit/FrameAnimationShader",
+                "Unlit/MediaPlayerUI",
+                "Unlit/UnlitBakedBlend",
+                "Unlit/GroundGrid",
             }),
             ("Base/ModelUnlit", new[] { "Base/ModelUnlitCutoff", "Base/ModelUnlitLine" }),
             ("UI/Default Ex", new[] { "GUI/Text Shader" }),
@@ -337,7 +371,7 @@ namespace Ro3Ios.Shell
         private static Kind Classify(string name)
         {
             if (name.StartsWith("AVProVideo/") || name.StartsWith("Hidden/VideoDecode")) return Kind.Invisible;
-            if (name.Contains("Outline") || name.Contains("Shadow") || name.Contains("LightDepth") || name.Contains("/HUD/")) return Kind.Invisible;
+            if (name.Contains("Outline") || name.Contains("Shadow") || name.Contains("LightDepth") || name.Contains("/HUD/") || name == "Spine/Special/HiddenPass" || name.EndsWith("/CASTER")) return Kind.Invisible;
             if (name.StartsWith("Base/") || name.StartsWith("RO/Model") || name.StartsWith("ROMeta/3DCharacter") || name.StartsWith("RoMeta/Scene")
                 || name.StartsWith("Shader Graphs/") || name.StartsWith("GPUDrivenTerrain") || name.StartsWith("GPUSkinning")
                 || name.StartsWith("HappyEngine/DOTSAnimation") || name.StartsWith("Custom/Water") || name.Contains("/Autodesk Interactive/"))
