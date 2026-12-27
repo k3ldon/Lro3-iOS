@@ -2,6 +2,17 @@
 
 Historial de hitos clave hasta el primer build jugable en el mundo (**v1.0.59**).
 
+## [v1.0.91] — 2026-12-27 (Shaders URP/ShaderGraph + Gate E2E iOS + Cleanup)
+### Corregido / Mejorado
+- **Shaders `Base/ModelObject` + `ShaderAliases` (`Base_ModelObject.shader`, `Base_ModelObjectAlpha.shader`, `ModelObject.hlsl`, `ShaderFixer.cs`)**:
+  - Añadido soporte para `_BaseMap` y `_BaseColor` (con `UnityPerMaterial` y `UNITY_DOTS_INSTANCING`) en `Base/ModelObject` y `Base/ModelObjectAlpha`.
+  - Expandido `ShaderAliases` para mapear `Shader Graphs/ModelShader*`, `GroundShader`, `PhysicalMaterial3DsMax*`, `Decal`, `DefaultVFXSG`, `Base/ModelGround*`, `Base/ModelLeaf`, `Base/ModelTree_Grow`, `Base/ModelCrystal*`, `Base/RooWater`, `Custom/WaterShader`, `HappyEngine/DOTSAnimation/Default`, `ROMeta/3DCharacter/ShowBaseTransparent`, `Spine/*`, `Unlit/*` y ocultar `Spine/Special/HiddenPass` y `*/CASTER`.
+- **Gate E2E Simulator en verde (`e2e-simulator.yml`, `native/launcher/main.m`)**:
+  - Filtrado explícito de simulador `iOS` + `iPhone` (evitando seleccionar `xrOS` en `macos-latest`) y cierre limpio de alertas E2E vía `dismissViewControllerAnimated:NO completion:` (eliminando `_fireDelayedAction:`).
+- **Limpieza y documentación**:
+  - Eliminado el shim obsoleto `native/audio/wwise_win_shim.c` (reemplazado por `native/audio/wwise_ios_shim.c`).
+  - Actualizado `README.md` y añadido `README.en.md` en español/inglés.
+
 ## [v1.0.90] — 2026-12-23 (Enrutamiento Universal Multi-Servidor + Caché `ro3emu` escribible)
 ### Corregido / Mejorado
 - **Enrutamiento completo multi-servidor (`hooks/ServerEndpoints.cs`, `hooks/Servers.cs`, `tools/IosPatch.cs`)**:
