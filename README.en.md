@@ -4,7 +4,7 @@
 
 Native iOS / iPadOS port of the **Ragnarok Online 3 (Lagnarök 3)** PC client, built with **Unity 2022.3.62f3 IL2CPP (ARM64)** + **Apple Metal** and packaged as an `.ipa` installable via **Sideloadly / AltStore / SideStore / TrollStore**.
 
-> **Current Status (`v1.0.92` — Universal multi-server support, `/sdk/login` `client_version`, URP/ShaderGraph shaders, and native Wwise):**
+> **Current Status (`v1.0.93` — Universal multi-server support, incremental auto-updater, `/sdk/login` `client_version`, URP/ShaderGraph shaders, and native Wwise):**
 > - **Complete multi-server selector & routing** (`v1.0.89`–`v1.0.90`): embedded list in [Ro3Servers.json](unity-template/Assets/Shell/Resources/Ro3Servers.json) with **Lro3** (`https://lagnarok.online`, default), **DawnRO3** (`https://dawnro3.com`), and **Chronicles RO** (`http://89.117.75.68:5380`), plus custom servers (host + `HTTP` / `MicroGate` / `GameGate` ports) saved in `Documents/custom-servers.json` and selection persisted in `UserDefaults`/`PlayerPrefs`.
 >   - **Dual UI**: native launcher top bar (`main.m`) with a **`Cambiar ▾`** pill and cancelable `4s` countdown before entering Unity, plus a floating **`Servidor: … ▾`** pill inside Unity's Login screen ([ServerPickerOverlay.cs](hooks/ServerPickerOverlay.cs)) that hides automatically once past login.
 >   - **Dynamic runtime routing** (`hooks/ServerEndpoints.cs`, `hooks/Servers.cs`, `tools/IosPatch.cs`): redirects `Auth.cs` (`/api/auth/*`, `/sdk/login` sending `client_version` from `state.json`/server config, `/ro3emu/gate-key.pem` with per-server token isolation), `MetaSDKUtil` (`/serverlist/v2/168/serverlist.json`), `GMTManager`, `Obf_dI`, `HappyEngineClient` (`MicroGate`), `GateConnector`/`GameClient` (`GameGate`), and resolves DNS hostnames in `Obf_DI` and `KcpClient` (`ResolveIpAddress`). Includes ATS allowance (`NSAllowsArbitraryLoads`) for direct HTTP servers.
@@ -110,9 +110,9 @@ Lro3-iOS/
 
 ---
 
-## Known Limitations (`v1.0.92`)
+## Known Limitations (`v1.0.93`)
 
-- **Pending validation in `v1.0.92`**: the base flow on **Lro3** (`v1.0.89`) is verified on a physical iPhone entering the world with Wwise audio and zero shader fallbacks; the `client_version` (`code 426`) fix, live server-picker/switching UI, shaders aliased in `v1.0.91`, and world entry against **Chronicles RO** still need physical-device validation.
+- **Pending validation in `v1.0.93`**: the base flow on **Lro3** (`v1.0.89`) is verified on a physical iPhone entering the world with Wwise audio and zero shader fallbacks; incremental `140104 → 140105` patching via `UpdateScreen`, login with `client_version=official-140105`, live server-picker/switching UI, and world entry against **Chronicles RO** still need physical-device validation.
 - **Pending shaders**: custom `PostFX` variants and a few specialized effects still fall back to stand-ins or are disabled (`Materials.BrokenFeatureTypes`). Ported/aliased through `v1.0.91`: `Base/ModelUnlit`, `Base/CloudSea`, `Base/URPTerrain`, `Base/CubeReflection`, `Base/ModelGround*`, `Base/ModelLeaf`, `Base/ModelTree_Grow`, `Base/RooWater`, `Shader Graphs/ModelShader*`/`GroundShader`/`PhysicalMaterial3DsMax*`/`Decal`/`DefaultVFXSG`, `Spine/*`, `RO/Model/ExtraRender2DShader`, and the UI batch (`CornerRounder`, `UIFillSoft`, `GuideMask`, `UIExt`, `GUI/Text` alias). Character outlines and shadows (`UV2Outline`, `ModelShadowShader`, `OutlineShader`, `Spine/Special/HiddenPass`) are intentionally hidden.
 - **`Base/ModelGrassMesh`**: PC VS bit packing was approximated (halfs via `f16tof32`, linear texel indexing) — GPU grass positions/scale may differ slightly from the PC client.
 - **Audio & Video**: **Working Wwise audio** verified on iPhone since `v1.0.83`/`v1.0.89` (official 2024.1.6 libs linked); `AVProVideo` is wired to `VideoBridge` ([hooks/Video.cs](hooks/Video.cs)) backed by `UnityEngine.Video.VideoPlayer` (AVFoundation hardware H.264 + direct AAC audio, pending cutscene verification on a physical device).

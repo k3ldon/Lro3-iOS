@@ -260,7 +260,7 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
     lro3.httpPort = 5380;
     lro3.microGatePort = 20000;
     lro3.gameGatePort = 33100;
-    lro3.version = @"official-140104";
+    lro3.version = @"official-140105";
     lro3.editable = NO;
     [_builtin addObject:lro3];
 
@@ -1025,9 +1025,11 @@ static NSString *const kCustomServersFile = @"custom-servers.json";
     Ro3ServerEntry *entry = [Ro3ServerStore shared].selected;
     if (!entry) return;
     if ([entry.entryId isEqualToString:@"lro3"]) {
-        NSURL *url = [NSURL URLWithString:@"https://ro3.lagnarok.online/channels/live.json"];
+        NSString *urlStr = [NSString stringWithFormat:@"https://ro3.lagnarok.online/channels/live.json?t=%lld", (long long)[[NSDate date] timeIntervalSince1970]];
+        NSURL *url = [NSURL URLWithString:urlStr];
         if (!url) return;
-        NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSURLRequest *req = [NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10.0];
+        NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (!error && data) {
                     NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];

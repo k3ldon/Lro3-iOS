@@ -56,7 +56,7 @@ public sealed class ServerListTests
         Assert.Equal(5380, e.Http);
         Assert.Equal(20000, e.Micro);
         Assert.Equal(33100, e.Game);
-        Assert.Equal("official-140104", e.Version);
+        Assert.Equal("official-140105", e.Version);
         Assert.False(e.Editable);
     }
 

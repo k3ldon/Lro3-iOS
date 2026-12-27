@@ -126,7 +126,21 @@ namespace Ro3Ios.Updater
             _offlinePlayable = _installer.IsComplete();
             _wifi = Application.internetReachability == NetworkReachability.ReachableViaLocalAreaNetwork;
             _offline = Application.internetReachability == NetworkReachability.NotReachable;
-            Trace("local state: complete=" + _installer.IsComplete() + " wifi=" + _wifi);
+            Trace("local state: complete=" + _offlinePlayable + " ver=" + _installer.State.Version + " wifi=" + _wifi);
+            var selected = Ro3Ios.Hooks.Servers.Selected;
+            bool isLro3 = selected == null || string.Equals(selected.id, "lro3", StringComparison.OrdinalIgnoreCase);
+            if (!isLro3 && _offlinePlayable)
+            {
+                Trace("non-lro3 server (" + selected.id + ") with complete local data: skipping Lro3 patch check");
+                _view = View.Done;
+                return;
+            }
+            if (_offline && _offlinePlayable)
+            {
+                Trace("offline with complete local data: offering play without update");
+                Fail("Sin conexión a Internet para buscar actualizaciones.", transient: true);
+                return;
+            }
             _free = MobilePlatform.FreeSpace(_root);
             _installer.FreeSpace = _ => _free;
             bool verifyAll = _verifyAll;
@@ -286,7 +300,6 @@ namespace Ro3Ios.Updater
             _offline = Application.internetReachability == NetworkReachability.NotReachable;
             UnityHttpDispatcher.ProcessQueue(this);
             if (_installer == null) return;
-            if (_offlinePlayable) { Trace("auto-start: data complete"); _view = View.Done; }
             if (_view == View.Done) Finish();
         }
 
@@ -448,6 +461,7 @@ namespace Ro3Ios.Updater
                     Line(ref y, x, w, scale, _error, _text);
                     if (Button(ref y, x, w, scale, "Reintentar")) Begin();
                     if (Button(ref y, x, w, scale, "Verificar todos los archivos")) { _verifyAll = true; Begin(); }
+                    if (_offlinePlayable && Button(ref y, x, w, scale, "Jugar sin actualizar")) { _view = View.Done; }
                     break;
             }
 

@@ -2,6 +2,14 @@
 
 Historial de hitos clave hasta el primer build jugable en el mundo (**v1.0.59**).
 
+## [v1.0.93] — 2026-12-27 (Auto-Updater Incremental en iOS + `official-140105`)
+### Corregido
+- **Auto-updater incremental siempre activo en iOS (`GameInit.cs`, `UpdateScreen.cs`)**:
+  - Eliminado el salto prematuro en `GameInit.Boot()` cuando `.ro3patch/state.json` tenía `"complete": true` y el auto-cierre prematuro en `UpdateScreen.Update()` (`if (_offlinePlayable)`), que impedían detectar y descargar parches incrementales (`official-140104 → official-140105`).
+  - Ahora consulta siempre `channels/live.json?t=...` para Lro3, salta el repo de Lro3 si se seleccionó otro servidor con datos completos, y ofrece botón `"Jugar sin actualizar"` en caso de fallo sin conexión.
+- **Cache-busting y versión base `official-140105` (`native/launcher/main.m`, `Ro3Servers.json`, `hooks/Servers.cs`, `Ro3Ios.Hooks.dll`)**:
+  - `checkServerStatus` ahora solicita `live.json?t=<epoch>` con `NSURLRequestReloadIgnoringLocalCacheData` y se actualizó la versión por defecto de Lro3 a `official-140105`.
+
 ## [v1.0.92] — 2026-12-27 (Fix Login `client_version` / Error 426)
 ### Corregido
 - **Envío de `client_version` en `/sdk/login` (`hooks/Auth.cs`, `hooks/ServerEndpoints.cs`, `Ro3Ios.Hooks.dll`)**:

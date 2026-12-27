@@ -248,7 +248,7 @@ namespace Ro3Ios.Hooks
                     httpPort = 5380,
                     microGatePort = 20000,
                     gameGatePort = 33100,
-                    version = "official-140104",
+                    version = "official-140105",
                     editable = false,
                     custom = false
                 },
