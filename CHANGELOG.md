@@ -2,6 +2,13 @@
 
 Historial de hitos clave hasta el primer build jugable en el mundo (**v1.0.59**).
 
+## [v1.0.92] — 2026-12-27 (Fix Login `client_version` / Error 426)
+### Corregido
+- **Envío de `client_version` en `/sdk/login` (`hooks/Auth.cs`, `hooks/ServerEndpoints.cs`, `Ro3Ios.Hooks.dll`)**:
+  - Agregados `ParseClientRelease`, `ExtractStateJsonVersion`, `ReadStateJsonVersion` y `ResolveClientVersion` en `ServerEndpoints.cs` para leer la versión instalada desde `.ro3patch/state.json` o `.ro3launcher/state.json` (`Documents/` y `Documents/ro3_Data/`), con respaldo en `Servers.Selected.version` cuando incluye secuencia numérica (p. ej. `official-140104`).
+  - `Auth.ExchangeLaunchCode` ahora envía `&client_version=<version>` en `POST /sdk/login` y muestra el aviso correspondiente si el servidor responde `code = 426` (cliente desactualizado).
+  - Añadidas pruebas unitarias en `tools/serverlist-tests/ServerListTests.cs` (`32/32` pasadas).
+
 ## [v1.0.91] — 2026-12-27 (Shaders URP/ShaderGraph + Gate E2E iOS + Cleanup)
 ### Corregido / Mejorado
 - **Shaders `Base/ModelObject` + `ShaderAliases` (`Base_ModelObject.shader`, `Base_ModelObjectAlpha.shader`, `ModelObject.hlsl`, `ShaderFixer.cs`)**:

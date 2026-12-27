@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.IO;
 using System.Linq;
 using System.Text;
 using TMPro;
@@ -294,11 +295,29 @@ namespace Ro3Ios.Hooks
                 done?.Invoke(null, res != null && res.code >= 0 ? res.code : (int)http, res?.ErrorText);
         }
 
+        private static string ResolveClientVersion()
+        {
+            string docs = Paths.Documents();
+            string hooksData = Paths.ClientHooksDataPath();
+            string[] candidates =
+            {
+                Path.Combine(docs, ".ro3patch", "state.json"),
+                Path.Combine(docs, ".ro3launcher", "state.json"),
+                Path.Combine(hooksData, ".ro3launcher", "state.json"),
+            };
+            return ServerEndpoints.ResolveClientVersion(candidates, Servers.Selected?.version);
+        }
+
         private static IEnumerator ExchangeLaunchCode(string identity, string credential, Action<bool, string, long> finish)
         {
+            string clientVersion = ResolveClientVersion();
             string form = "identity=" + Uri.EscapeDataString(identity)
                         + "&credential=" + Uri.EscapeDataString(credential)
                         + "&channel_id=15";
+            if (!string.IsNullOrEmpty(clientVersion))
+                form += "&client_version=" + Uri.EscapeDataString(clientVersion);
+            Debug.Log("[Ro3Ios.Auth] Exchanging /sdk/login (client_version="
+                + (string.IsNullOrEmpty(clientVersion) ? "<none>" : clientVersion) + ")");
             using (var req = new UnityWebRequest(ServerBase + "/sdk/login", "POST"))
             {
                 req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(form));
@@ -326,6 +345,8 @@ namespace Ro3Ios.Hooks
                 long code = res != null ? res.code : (long)req.responseCode;
                 if (code == 503)
                     ShowNotice(res?.ErrorText ?? "El servidor está en mantenimiento. Inténtalo de nuevo más tarde.");
+                else if (code == 426)
+                    ShowNotice(res?.ErrorText ?? "Tu cliente está desactualizado. Actualiza el cliente desde el Launcher.");
                 else if (code != 401 && !string.IsNullOrEmpty(res?.ErrorText))
                     ShowNotice(res.ErrorText);
                 finish(false, null, code == 401 ? 401 : code);

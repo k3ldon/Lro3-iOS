@@ -4,14 +4,14 @@
 
 Port del cliente PC de **Ragnarok Online 3 (Lagnarök 3)** a **Apple iOS / iPadOS** compilado con **Unity 2022.3.62f3 IL2CPP (ARM64)** + **Apple Metal** y empaquetado como `.ipa` instalable vía **Sideloadly / AltStore / SideStore / TrollStore**.
 
-> **Estado actual (`v1.0.91` — Multi-servidor universal, shaders URP/ShaderGraph, audio Wwise nativo y E2E en verde):**
+> **Estado actual (`v1.0.92` — Multi-servidor universal, `client_version` en `/sdk/login`, shaders URP/ShaderGraph y Wwise nativo):**
 > - **Selector y enrutamiento multi-servidor completo** (`v1.0.89`–`v1.0.90`): lista embebida en [Ro3Servers.json](unity-template/Assets/Shell/Resources/Ro3Servers.json) con **Lro3** (`https://lagnarok.online`, por defecto), **DawnRO3** (`https://dawnro3.com`) y **Chronicles RO** (`http://89.117.75.68:5380`), más servidores personalizados (host + puertos `HTTP` / `MicroGate` / `GameGate`) guardados en `Documents/custom-servers.json` y selección persistida en `UserDefaults`/`PlayerPrefs`.
 >   - **UI doble**: barra superior del launcher nativo (`main.m`) con píldora **`Cambiar ▾`** y cuenta regresiva cancelable de `4s` antes de entrar a Unity, más píldora flotante **`Servidor: … ▾`** dentro de la pantalla de Login en Unity ([ServerPickerOverlay.cs](hooks/ServerPickerOverlay.cs)) que se oculta automáticamente al avanzar del login.
->   - **Enrutamiento dinámico en runtime** (`hooks/ServerEndpoints.cs`, `hooks/Servers.cs`, `tools/IosPatch.cs`): redirige `Auth.cs` (`/api/auth/*`, `/sdk/login`, `/ro3emu/gate-key.pem` con aislamiento de token por servidor), `MetaSDKUtil` (`/serverlist/v2/168/serverlist.json`), `GMTManager`, `Obf_dI`, `HappyEngineClient` (`MicroGate`), `GateConnector`/`GameClient` (`GameGate`), y resuelve hostnames DNS en `Obf_DI` y `KcpClient` (`ResolveIpAddress`). Incluye permiso ATS (`NSAllowsArbitraryLoads`) para servidores HTTP directos.
+>   - **Enrutamiento dinámico en runtime** (`hooks/ServerEndpoints.cs`, `hooks/Servers.cs`, `tools/IosPatch.cs`): redirige `Auth.cs` (`/api/auth/*`, `/sdk/login` enviando `client_version` desde `state.json`/servidor, `/ro3emu/gate-key.pem` con aislamiento de token por servidor), `MetaSDKUtil` (`/serverlist/v2/168/serverlist.json`), `GMTManager`, `Obf_dI`, `HappyEngineClient` (`MicroGate`), `GateConnector`/`GameClient` (`GameGate`), y resuelve hostnames DNS en `Obf_DI` y `KcpClient` (`ResolveIpAddress`). Incluye permiso ATS (`NSAllowsArbitraryLoads`) para servidores HTTP directos.
 > - **Entrada al mundo y audio Wwise verificados en iPhone real**: login con **2FA (Google Authenticator)**, carga de mapa en mundo abierto (`Southern Sograt` / `10527`) con **0 stand-in materials 3D**, **0 fallbacks de shaders**, audio Wwise (`Init.bnk` + `LoadBank#1`–`#5` → `AK_Success`) y heap dentro del límite Jetsam (`~241–306 MB` Unity heap; límite `3376 MB`).
 > - **Batches 1–3 de shaders DXBC portados y ampliados** (`60+` shaders y alias): `Base/ModelObject(+Alpha/AlphaBlend)` (con soporte `_BaseMap`/`_BaseColor` para materiales URP/ShaderGraph), `Base/ModelObjectAlphaSkin4`, `Base/SkyBox`, `Base/ModelCrystal*`, `Base/ROMeta_PlanarReflection`, `Base/ModelGrassMesh` (GPU-driven), `Base/ModelUnlit`, `Base/CloudSea`, `Base/URPTerrain`, `Base/CubeReflection`, `Base/ModelGround*`, `Base/ModelLeaf`, `Base/ModelTree_Grow`, `Base/RoThreeWater`/`RooWater`, `Shader Graphs/ModelShader*`/`GroundShader`/`PhysicalMaterial3DsMax*`/`Decal`/`DefaultVFXSG`, `HappyEngine/DOTSAnimation/Default`, `ROMeta/3DCharacter/*`, `Spine/*`, `HappyEngine/UberFx/*`, `RO/Model/ExtraRender2DShader`, y el batch de UI (`CornerRounder`, `UIFillSoft`, `GuideMask`, `UIExt_*`, alias `GUI/Text`).
 > - **Integración BRG/Entities Graphics + SRP Batcher** (`DOTS_INSTANCING_ON`, props instanced, `UnityPerMaterial`), **pre-carga de bundles en segundo plano** (`hooks/Prefetch.cs`), deduplicación de logs (`hooks/Logs.cs`) y redirección de `ro3emu/` (`Paths.ClientHooksDataPath()` → `Documents/ro3_Data`) para caché escribible de `Ro3Emu.CustomContent`.
-> - **Tests y CI**: `26/26` pruebas unitarias (`tools/serverlist-tests`), inclusión automática de `PrivacyInfo.xcprivacy` en `UnityFramework`, y gate `E2E iOS Simulator` sobre `iPhone` / `iOS` ([e2e-simulator.yml](.github/workflows/e2e-simulator.yml), aprobado en `52041685268`).
+> - **Tests y CI**: `32/32` pruebas unitarias (`tools/serverlist-tests`), inclusión automática de `PrivacyInfo.xcprivacy` en `UnityFramework`, y gate `E2E iOS Simulator` sobre `iPhone` / `iOS` ([e2e-simulator.yml](.github/workflows/e2e-simulator.yml), aprobado en `52041685268`).
 > - No incluye archivos propietarios del juego en el repositorio (el paquete de datos `ro3_Data` se transfiere al dispositivo desde el cliente de PC).
 
 ---
@@ -73,7 +73,7 @@ Lro3-iOS/
 ├── shaders/builtin.txt               # Lista de shaders built-in de Unity 2022.3.62f3 incluidos en el build
 ├── tools/
 │   ├── IosPatch.cs                   # Replicación en Mono.Cecil de todos los parches de DLLs
-│   └── serverlist-tests/             # Suite xUnit (26 tests) para Ro3Servers.json y ServerEndpoints
+│   └── serverlist-tests/             # Suite xUnit (32 tests) para Ro3Servers.json, ServerEndpoints y client_version
 ├── PrivacyInfo.xcprivacy             # Privacy Manifest incluido y validado en CI dentro de UnityFramework
 ├── README.md / README.en.md          # Documentación en español e inglés
 └── unity-template/
@@ -110,9 +110,9 @@ Lro3-iOS/
 
 ---
 
-## Limitaciones Conocidas (`v1.0.91`)
+## Limitaciones Conocidas (`v1.0.92`)
 
-- **Validación pendiente en `v1.0.91`**: el flujo base en **Lro3** (`v1.0.89`) está validado en iPhone físico entrando al mundo con audio Wwise y shaders sin fallbacks; falta validar en dispositivo físico la UI de selección/cambio en caliente, los shaders mapeados en `v1.0.91` y la entrada al mundo contra **Chronicles RO**.
+- **Validación pendiente en `v1.0.92`**: el flujo base en **Lro3** (`v1.0.89`) está validado en iPhone físico entrando al mundo con audio Wwise y shaders sin fallbacks; falta validar en dispositivo físico el fix de `client_version` (`code 426`), la UI de selección/cambio en caliente, los shaders mapeados en `v1.0.91` y la entrada al mundo contra **Chronicles RO**.
 - **Shaders pendientes**: variantes personalizadas de `PostFX` y algunos efectos especializados aún caen en stand-ins o quedan desactivados (`Materials.BrokenFeatureTypes`). Ya portados/aliados hasta `v1.0.91`: `Base/ModelUnlit`, `Base/CloudSea`, `Base/URPTerrain`, `Base/CubeReflection`, `Base/ModelGround*`, `Base/ModelLeaf`, `Base/ModelTree_Grow`, `Base/RooWater`, `Shader Graphs/ModelShader*`/`GroundShader`/`PhysicalMaterial3DsMax*`/`Decal`/`DefaultVFXSG`, `Spine/*`, `RO/Model/ExtraRender2DShader` y el batch de UI (`CornerRounder`, `UIFillSoft`, `GuideMask`, `UIExt`, alias `GUI/Text`). Los outlines y sombras de personajes (`UV2Outline`, `ModelShadowShader`, `OutlineShader`, `Spine/Special/HiddenPass`) se ocultan intencionadamente.
 - **`Base/ModelGrassMesh`**: el packing de bits del VS del PC se replicó de forma aproximada (halfs vía `f16tof32`, indexación lineal de texels) — la hierba GPU puede tener posiciones/escala ligeramente distintas al cliente PC.
 - **Audio y Video**: **Wwise con sonido funcional** verificado en iPhone desde `v1.0.83`/`v1.0.89` (libs oficiales 2024.1.6 enlazadas); `AVProVideo` está conectado a `VideoBridge` ([hooks/Video.cs](hooks/Video.cs)) respaldado por `UnityEngine.Video.VideoPlayer` (AVFoundation H.264 + audio AAC directo, pendiente de validar cinemáticas en dispositivo físico).

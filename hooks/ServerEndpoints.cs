@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 
 namespace Ro3Ios.Hooks
 {
@@ -17,6 +20,7 @@ namespace Ro3Ios.Hooks
         public const string DefaultWebBase = "https://lagnarok.online";
         public const string ServerListPathAndQuery = "/serverlist/v2/168/serverlist.json?inline=true&force_refresh=true";
         public const string GiftCardPath = "/gift-card/use/v2";
+        private static readonly Regex StateVersionRegex = new Regex("\"version\"\\s*:\\s*\"([^\"]+)\"", RegexOptions.Compiled);
 
         public static string ResolveWebBase(string rawWebBase, int httpPort)
         {
@@ -242,6 +246,68 @@ namespace Ro3Ios.Hooks
                 return close >= 0 && close + 1 < authority.Length && authority[close + 1] == ':';
             }
             return authority.IndexOf(':') >= 0;
+        }
+
+        public static int? ParseClientRelease(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return null;
+
+            string s = raw.Trim();
+            int dash = s.LastIndexOf('-');
+            if (dash >= 0 && dash + 1 < s.Length)
+                s = s.Substring(dash + 1);
+
+            return int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out int rel) && rel > 0
+                ? rel
+                : (int?)null;
+        }
+
+        public static string ExtractStateJsonVersion(string jsonPrefix)
+        {
+            if (string.IsNullOrEmpty(jsonPrefix))
+                return string.Empty;
+
+            var m = StateVersionRegex.Match(jsonPrefix);
+            return m.Success ? m.Groups[1].Value.Trim() : string.Empty;
+        }
+
+        public static string ReadStateJsonVersion(string statePath)
+        {
+            if (string.IsNullOrEmpty(statePath))
+                return string.Empty;
+
+            try
+            {
+                if (!File.Exists(statePath))
+                    return string.Empty;
+
+                using var reader = new StreamReader(statePath);
+                char[] buf = new char[4096];
+                int n = reader.Read(buf, 0, buf.Length);
+                return n > 0 ? ExtractStateJsonVersion(new string(buf, 0, n)) : string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        public static string ResolveClientVersion(IEnumerable<string> statePaths, string serverVersionFallback)
+        {
+            if (statePaths != null)
+            {
+                foreach (string path in statePaths)
+                {
+                    string v = ReadStateJsonVersion(path);
+                    if (!string.IsNullOrEmpty(v))
+                        return v;
+                }
+            }
+
+            return ParseClientRelease(serverVersionFallback).HasValue
+                ? serverVersionFallback.Trim()
+                : string.Empty;
         }
 
         private static bool HasSafeUrlCharacters(string value)
