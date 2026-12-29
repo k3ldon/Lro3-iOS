@@ -165,7 +165,23 @@ namespace Ro3Ios.Shell
                 "Unlit/UnlitBakedBlend",
                 "Unlit/GroundGrid",
             }),
-            ("Base/ModelUnlit", new[] { "Base/ModelUnlitCutoff", "Base/ModelUnlitLine" }),
+            ("Base/ModelObject", new[]
+            {
+                "Universal Render Pipeline/Lit",
+                "Universal Render Pipeline/Terrain/Lit",
+                "Standard",
+            }),
+            ("Base/ModelUnlit", new[]
+            {
+                "Base/ModelUnlitCutoff",
+                "Base/ModelUnlitLine",
+                "Universal Render Pipeline/Unlit",
+                "Unlit/Color",
+            }),
+            ("HappyEngine/UberFx/Particle", new[]
+            {
+                "Universal Render Pipeline/Particles/Unlit",
+            }),
             ("UI/Default Ex", new[] { "GUI/Text Shader" }),
         };
 
@@ -188,7 +204,12 @@ namespace Ro3Ios.Shell
             }
             foreach (var (target, aliases) in ShaderAliases)
             {
-                if (!_ours.TryGetValue(target, out var shader)) continue;
+                if (!_ours.TryGetValue(target, out var shader))
+                {
+                    shader = Shader.Find(target);
+                    if (shader == null) continue;
+                    _ours[target] = shader;
+                }
                 foreach (var alias in aliases)
                 {
                     if (!_ours.ContainsKey(alias)) _ours[alias] = shader;
