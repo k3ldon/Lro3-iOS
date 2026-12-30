@@ -4,14 +4,14 @@
 
 Native iOS / iPadOS port of the **Ragnarok Online 3 (Lagnarök 3)** PC client, built with **Unity 2022.3.62f3 IL2CPP (ARM64)** + **Apple Metal** and packaged as an `.ipa` installable via **Sideloadly / AltStore / SideStore / TrollStore**.
 
-> **Current Status (`v1.0.93` — Universal multi-server support, incremental auto-updater, `/sdk/login` `client_version`, URP/ShaderGraph shaders, and native Wwise):**
+> **Current Status (`v1.0.94` — 100% VFS World Shaders ported to Metal, universal multi-server support, incremental `official-140105` auto-updater, `/sdk/login` `client_version`, and native Wwise):**
 > - **Complete multi-server selector & routing** (`v1.0.89`–`v1.0.90`): embedded list in [Ro3Servers.json](unity-template/Assets/Shell/Resources/Ro3Servers.json) with **Lro3** (`https://lagnarok.online`, default), **DawnRO3** (`https://dawnro3.com`), and **Chronicles RO** (`http://89.117.75.68:5380`), plus custom servers (host + `HTTP` / `MicroGate` / `GameGate` ports) saved in `Documents/custom-servers.json` and selection persisted in `UserDefaults`/`PlayerPrefs`.
 >   - **Dual UI**: native launcher top bar (`main.m`) with a **`Cambiar ▾`** pill and cancelable `4s` countdown before entering Unity, plus a floating **`Servidor: … ▾`** pill inside Unity's Login screen ([ServerPickerOverlay.cs](hooks/ServerPickerOverlay.cs)) that hides automatically once past login.
 >   - **Dynamic runtime routing** (`hooks/ServerEndpoints.cs`, `hooks/Servers.cs`, `tools/IosPatch.cs`): redirects `Auth.cs` (`/api/auth/*`, `/sdk/login` sending `client_version` from `state.json`/server config, `/ro3emu/gate-key.pem` with per-server token isolation), `MetaSDKUtil` (`/serverlist/v2/168/serverlist.json`), `GMTManager`, `Obf_dI`, `HappyEngineClient` (`MicroGate`), `GateConnector`/`GameClient` (`GameGate`), and resolves DNS hostnames in `Obf_DI` and `KcpClient` (`ResolveIpAddress`). Includes ATS allowance (`NSAllowsArbitraryLoads`) for direct HTTP servers.
 > - **World entry and Wwise audio verified on real iPhone**: login with **2FA (Google Authenticator)**, open-world map loading (`Southern Sograt` / `10527`) with **0 3D stand-in materials**, **0 shader fallbacks**, Wwise audio (`Init.bnk` + `LoadBank#1`–`#5` → `AK_Success`), and heap within the Jetsam limit (`~241–306 MB` Unity heap; `3376 MB` limit).
-> - **DXBC shader Batches 1–3 ported & expanded** (`60+` shaders & aliases): `Base/ModelObject(+Alpha/AlphaBlend)` (with `_BaseMap`/`_BaseColor` support for URP/ShaderGraph materials), `Base/ModelObjectAlphaSkin4`, `Base/SkyBox`, `Base/ModelCrystal*`, `Base/ROMeta_PlanarReflection`, `Base/ModelGrassMesh` (GPU-driven), `Base/ModelUnlit`, `Base/CloudSea`, `Base/URPTerrain`, `Base/CubeReflection`, `Base/ModelGround*`, `Base/ModelLeaf`, `Base/ModelTree_Grow`, `Base/RoThreeWater`/`RooWater`, `Shader Graphs/ModelShader*`/`GroundShader`/`PhysicalMaterial3DsMax*`/`Decal`/`DefaultVFXSG`, `HappyEngine/DOTSAnimation/Default`, `ROMeta/3DCharacter/*`, `Spine/*`, `HappyEngine/UberFx/*`, `RO/Model/ExtraRender2DShader`, and the UI batch (`CornerRounder`, `UIFillSoft`, `GuideMask`, `UIExt_*`, `GUI/Text` alias).
+> - **100% of VFS world shaders ported to Metal (`v1.0.94` — `75+` shaders & aliases)**: Batches 1–3 plus the **final 15 VFS world shaders** (`Base/GpuInstancingGroundBlendGrass`, `Base/ModelCrack`, `Base/ModelLava`, `Base/ModelMapMask`, `Base/ModelParallaxStartSky`, `Base/ModelSkyboxWithFog`, `Base/ParallaxFlowMap_PM`, `Base/RedDragon`, `Base/ScalableCircleRing`, `Base/ScalableCircleTriangle`, `FancyScrollViewGallery/Voronoi`, `HappyEngine/EnvReflection/ReflectionPlane`, `Jaihk662/CL/AllInOne`, `ROMeta/3DCharacter/Fur`, and `Shader Graphs/ArnoldStandardSurface`), validated automatically in CI by `ShaderValidatorTests.cs`.
 > - **BRG/Entities Graphics + SRP Batcher integration** (`DOTS_INSTANCING_ON`, instanced props, `UnityPerMaterial`), **background bundle preloading** (`hooks/Prefetch.cs`), log deduplication (`hooks/Logs.cs`), and `ro3emu/` redirection (`Paths.ClientHooksDataPath()` → `Documents/ro3_Data`) for writable `Ro3Emu.CustomContent` cache.
-> - **Tests & CI**: `32/32` unit tests (`tools/serverlist-tests`), automatic inclusion of `PrivacyInfo.xcprivacy` in `UnityFramework`, and `E2E iOS Simulator` gate targeting `iPhone` / `iOS` ([e2e-simulator.yml](.github/workflows/e2e-simulator.yml), passed on `52041685268`).
+> - **Tests & CI**: unit tests + shader validation (`tools/serverlist-tests` + `ShaderValidatorTests.cs`), automatic inclusion of `PrivacyInfo.xcprivacy` in `UnityFramework`, and `E2E iOS Simulator` gate targeting `iPhone` / `iOS` ([e2e-simulator.yml](.github/workflows/e2e-simulator.yml)).
 > - Does not include proprietary game files in the repository (the `ro3_Data` data package is transferred to the device from the PC client).
 
 ---
@@ -110,11 +110,20 @@ Lro3-iOS/
 
 ---
 
-## Known Limitations (`v1.0.93`)
+## Known Limitations (`v1.0.94`)
 
-- **Pending validation in `v1.0.93`**: the base flow on **Lro3** (`v1.0.89`) is verified on a physical iPhone entering the world with Wwise audio and zero shader fallbacks; incremental `140104 → 140105` patching via `UpdateScreen`, login with `client_version=official-140105`, live server-picker/switching UI, and world entry against **Chronicles RO** still need physical-device validation.
-- **Pending shaders**: custom `PostFX` variants and a few specialized effects still fall back to stand-ins or are disabled (`Materials.BrokenFeatureTypes`). Ported/aliased through `v1.0.91`: `Base/ModelUnlit`, `Base/CloudSea`, `Base/URPTerrain`, `Base/CubeReflection`, `Base/ModelGround*`, `Base/ModelLeaf`, `Base/ModelTree_Grow`, `Base/RooWater`, `Shader Graphs/ModelShader*`/`GroundShader`/`PhysicalMaterial3DsMax*`/`Decal`/`DefaultVFXSG`, `Spine/*`, `RO/Model/ExtraRender2DShader`, and the UI batch (`CornerRounder`, `UIFillSoft`, `GuideMask`, `UIExt`, `GUI/Text` alias). Character outlines and shadows (`UV2Outline`, `ModelShadowShader`, `OutlineShader`, `Spine/Special/HiddenPass`) are intentionally hidden.
+- **Pending physical-device validation (`v1.0.94`)**: the base flow on **Lro3** (`v1.0.89`) is verified on a physical iPhone entering the world with Wwise audio and zero shader fallbacks; the 15 final world shaders (`v1.0.94`), incremental `140104 → 140105` patching via `UpdateScreen`, login with `client_version=official-140105`, live server-picker switching, and world entry against **Chronicles RO** still need physical-device validation.
+- **Specialized shaders**: all VFS world shaders are ported/aliased through `v1.0.94` (`75+` shaders & aliases checked by `ShaderValidatorTests.cs`); only custom `PostFX` variants remain disabled (`Materials.BrokenFeatureTypes`), and character outlines/shadows (`UV2Outline`, `ModelShadowShader`, `OutlineShader`, `Spine/Special/HiddenPass`) are intentionally hidden.
 - **`Base/ModelGrassMesh`**: PC VS bit packing was approximated (halfs via `f16tof32`, linear texel indexing) — GPU grass positions/scale may differ slightly from the PC client.
-- **Audio & Video**: **Working Wwise audio** verified on iPhone since `v1.0.83`/`v1.0.89` (official 2024.1.6 libs linked); `AVProVideo` is wired to `VideoBridge` ([hooks/Video.cs](hooks/Video.cs)) backed by `UnityEngine.Video.VideoPlayer` (AVFoundation hardware H.264 + direct AAC audio, pending cutscene verification on a physical device).
+- **Audio & Video**: **Working Wwise audio** verified on iPhone since `v1.0.83`/`v1.0.89` (official 2024.1.6 libs linked); `AVProVideo` is wired to `VideoBridge` ([hooks/Video.cs](hooks/Video.cs)) backed by `UnityEngine.Video.VideoPlayer` (AVFoundation hardware H.264 + direct AAC audio; porting EN/ES `.srt` subtitles from `Lro3` and cutscene device validation pending).
 - **Memory limit with free certificate**: Without the `increased-memory-limit` entitlement (Sideloadly with a free Apple ID), iOS enforces a ~3.3 GB Jetsam cap; ETC2 transcoding keeps current Unity usage around ~241–306 MB.
 - **Distribution**: Not suitable for the public App Store (Guidelines 5.2/2.5.2); Ad-Hoc/SideStore only.
+
+---
+
+## Lro3 Ecosystem
+
+- 📦 **Authoritative Server**: [k3ldon/Lro3](https://github.com/k3ldon/Lro3) (`official-140105`)
+- 💻 **PC Client & Launcher**: [k3ldon/Lro3-Cliente](https://github.com/k3ldon/Lro3-Cliente) (`RO3Launcher.exe` v1.2.30)
+- 🤖 **Android Client (ARM64 IL2CPP)**: [k3ldon/Lro3-Android](https://github.com/k3ldon/Lro3-Android) (`v1.0.92`)
+- 📊 **Web Control Panel**: [cp.lagnarok.online](https://cp.lagnarok.online)

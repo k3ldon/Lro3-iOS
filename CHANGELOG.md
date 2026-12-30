@@ -1,6 +1,11 @@
 # Changelog — Lro3-iOS
 
-Historial de hitos clave hasta el primer build jugable en el mundo (**v1.0.59**).
+Historial de hitos clave hasta el primer build jugable en el mundo (**v1.0.59**) y la cobertura completa de shaders (**v1.0.94**).
+
+## [v1.0.94] — 2026-12-29 (100% VFS World Shaders Port a Metal)
+### Añadido / Corregido
+- **Portados los 15 shaders de mundo restantes del VFS a Metal (`Ro3Shaders/Game/`)**: `Base_GpuInstancingGroundBlendGrass`, `Base_ModelCrack`, `Base_ModelLava`, `Base_ModelMapMask`, `Base_ModelParallaxStartSky`, `Base_ModelSkyboxWithFog`, `Base_ParallaxFlowMap_PM`, `Base_RedDragon`, `Base_ScalableCircleRing`, `Base_ScalableCircleTriangle`, `FancyScrollViewGallery_Voronoi`, `HappyEngine_EnvReflection_ReflectionPlane`, `Jaihk662_CL_AllInOne`, `ROMeta_3DCharacter_Fur` y `ShaderGraphs_ArnoldStandardSurface`.
+- **Alias de `ShaderFixer.cs` y validación CI (`ShaderValidatorTests.cs`)**: actualizados los mapeos en `ShaderFixer.cs` y agregada suite automática para validar integridad de shaders portados.
 
 ## [v1.0.93] — 2026-12-27 (Auto-Updater Incremental en iOS + `official-140105`)
 ### Corregido
